@@ -1,0 +1,6 @@
+# Copy to .dev.vars for local `npx wrangler dev` (never commit .dev.vars)
+TELEGRAM_BOT_TOKEN=123456:replace-with-botfather-token
+TELEGRAM_WEBHOOK_SECRET=replace-with-random-secret-token
+ADMIN_SECRET=replace-with-admin-secret
+ASSET_BASE_URL=https://raw.githubusercontent.com/kathirvel2/hadal9-telegram-rpg/main/assets/cards
+PACING_DELAY_MS=900

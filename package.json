@@ -1,0 +1,23 @@
+{
+  "name": "hadal9-telegram-rpg",
+  "version": "1.0.0",
+  "private": true,
+  "description": "HADAL-9: The Sunken Signal — Deep-ocean choice-driven sci-fi RPG Telegram bot for Cloudflare Workers + D1",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "play": "node --experimental-strip-types scripts/play_cli.ts",
+    "poll": "node --experimental-strip-types scripts/poll_local.ts",
+    "d1:migrate:local": "wrangler d1 migrations apply hadal9-db --local",
+    "d1:migrate:remote": "wrangler d1 migrations apply hadal9-db --remote"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250501.0",
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3",
+    "wrangler": "^4.14.0"
+  }
+}
