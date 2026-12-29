@@ -2,7 +2,7 @@ node_modules/
 .wrangler/
 .dev.vars
 .env
-data/
+/data/
 *.zip
 *.log
 .DS_Store
