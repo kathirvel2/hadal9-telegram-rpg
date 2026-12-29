@@ -10,32 +10,40 @@ export const STORY_NODES                            = {
     title: 'The Sunken Signal',
     cardKey: 'cover_hadal9',
     prelude:
-      'Year 2143. Pressure hull groaning at 980 atmospheres.\nSeven months ago, station HADAL-9 sent four words — *"The floor isn\'t rock."* — and vanished.',
+      'YEAR 2143 — VEMA TRENCH\nPressure: 980 atm  |  Surface link: LOST\nIntercepting loop #4,118 from HADAL-9...\n"Come down. The floor isn’t rock."',
+    loreQuote: 'REC-001: "Stop pinging active sonar. Whatever sleeps below the basalt remembers bells."',
     body:
-      'Your bathyscaphe *Pelagos-II* drifts between obsidian canyon walls. Below, a faint cyan glass dome glows through falling marine snow.\n\nThe distress beacon pulses inside your headset like a second heartbeat.\n\nHow do you approach HADAL-9?',
+      'Your bathyscaphe *Pelagos-II* drifts between knife-black canyon walls. Far below, a lone cyan dome blooms through falling marine snow.\n\nThe distress beacon hums against your sternum like a second pulse.\n\nHow do you approach HADAL-9?',
+    spoilerHint: 'Silent drifts save oxygen — active pings wake the deep but dislodge salvage.',
     onEnterItem: 'abyssal_flare',
     choices: [
       {
-        label: 'Ping active sonar sweep',
+        label: '📡 Ping active sonar sweep',
         nextNodeId: 'airlock_entry',
+        style: 'primary',
         delta: { oxygen: -4, clarity: -6 },
         addItem: 'sonar_lure',
         addFlag: 'sonar_pinged',
-        preludeText: 'Your active ping rings like a bronze bell. Something massive *answers* from the trench floor — and a loose Harmonic Lure canister floats past your grapple.',
+        preludeText:
+          'Your sonar rings like a sunken cathedral bell. Far below, something colossal *answers* — and a drifting Harmonic Lure snags cleanly on your grapple.',
       },
       {
-        label: 'Cut lamps & drift silent',
+        label: '🤫 Cut lamps & drift silent',
         nextNodeId: 'airlock_entry',
+        style: 'success',
         delta: { oxygen: +5, clarity: +6 },
         addFlag: 'silent_approach',
-        preludeText: 'You kill the thrusters and sink through pitch silence. The darkness breathes around you, unnoticed.',
+        preludeText:
+          'Thrusters fall quiet. *Pelagos-II* sinks on breath alone, slipping beneath the shadow of the trench unseen.',
       },
       {
-        label: 'Follow distress beacon straight in',
+        label: '🔥 Ride beacon straight to dock',
         nextNodeId: 'airlock_entry',
+        style: 'danger',
         delta: { hull: -6, oxygen: 0, clarity: -4 },
         addItem: 'pressure_seal',
-        preludeText: 'Vent drafts shove you hard against the dock pylon, scraping titanium — yet you snag a fresh Titanium Patch from the docking locker.',
+        preludeText:
+          'Thermal currents slam titanium against the guide pylon — yet your clamp tears loose a fresh Titanium Patch from the outer locker.',
       },
     ],
   },
@@ -46,20 +54,25 @@ export const STORY_NODES                            = {
     chapter: 'CHAPTER 1  •  AIRLOCK',
     title: 'Ankle-Deep Darkness',
     cardKey: 'scene_airlock',
+    loreQuote: 'LOG-044: "Lock wheel jammed at 03:12. It taps in fours, waiting for glass to thaw."',
     body:
-      'The docking collar locks with a wet boom. Inside, amber beacons sweep across ankle-deep black water. Condensation freezes on the rusted bulkhead.\n\nSomething taps the scratched porthole — not once, but in a steady, hungry rhythm.\n\nA thin crack spiders across the glass.',
+      'The collar seals with a wet iron boom. Amber beacons strobe across freezing black water pooling over rusted steel grates.\n\n*Tap. Tap. Tap. Tap.*\n\nOn the scratched porthole, frost splits outward into a pale spiderweb.',
     choices: [
       {
-        label: 'Inspect the porthole closely',
+        label: '🔍 Peer closer through the porthole',
         nextNodeId: 'combat_glass_leech',
+        style: 'primary',
         delta: { clarity: -6 },
-        preludeText: 'Translucent pale ribbons uncoil in a sudden cyan flash, slamming against the glass!',
+        preludeText:
+          'Electric cyan threads uncoil inside the dark — dozens of translucent leeches slamming straight at the glass!',
       },
       {
-        label: 'Seal the inner bulkhead immediately',
+        label: '🛡️ Seal the inner bulkhead now',
         nextNodeId: 'combat_glass_leech',
+        style: 'danger',
         delta: { oxygen: -4, hull: +4 },
-        preludeText: 'The hydraulic wheel jams halfway — and dozens of glowing glass leeches slip through the vent grate!',
+        preludeText:
+          'The wheel shrieks halfway shut — too late! Glowing glass ribbons spill furiously through the overhead vent.',
       },
     ],
   },
@@ -69,8 +82,9 @@ export const STORY_NODES                            = {
     chapter: 'ENCOUNTER 1  •  AIRLOCK',
     title: 'Glass Leech Swarm',
     cardKey: 'monster_glass_leech',
+    loreQuote: 'SPECIMEN NOTE: "Blind in dark water. Magnesium white burns their nerve-knots."',
     body:
-      'The swarm spills into the corridor, cyan nerve-threads flashing like live wires as they seek the warmth of your suit seal.',
+      'The swarm coils through the flooded corridor, cyan nerves snapping like live copper as they hunt the warmth of your suit seal.',
     monsterId: 'glass_leech',
     afterCombatNext: {
       victory: 'station_hub',
@@ -85,32 +99,36 @@ export const STORY_NODES                            = {
     chapter: 'CHAPTER 2  •  HADAL-9 DOME',
     title: 'The Observation Dome',
     cardKey: 'scene_station_hub',
-    prelude:
-      'The pressure door hisses open onto a cathedral of cracked glass and black seawater.',
+    prelude: 'The hatch exhales salt mist. Before you rises a drowned cathedral of cracked glass.',
+    loreQuote: 'STATION BOARD: "Check 2 wings to pull hatch breakers. Do NOT open the Floor Hatch unescorted."',
     body:
-      'Emergency desk lamps still glow warmly above drowned consoles. Outside, hydrothermal vents bleed amber smoke into the midnight trench.\n\nThree corridors branch from the dome. Beneath your boots, a heavy circular **Floor Hatch** hums with a deep four-note chord.\n\nWhere do you go?',
+      'Tungsten desk lamps burn softly over drowned consoles. Outside, amber vents smoke into endless midnight water.\n\nThree wings branch outward. Beneath your boots, a heavy circular **Floor Hatch** hums with a low four-note chord.',
     choices: [
       {
-        label: 'Medbay — Check pulsing cryo signal',
+        label: '🧪 Medbay — Pulsing cryo pod',
         nextNodeId: 'medbay_entry',
+        style: 'success',
         incrementWing: true,
         condition: { hideIfFlag: 'medbay_done' },
       },
       {
-        label: 'Specimen Vault — Heavy armor bay',
+        label: '🔱 Specimen Vault — Breach bay',
         nextNodeId: 'vault_entry',
+        style: 'danger',
         incrementWing: true,
         condition: { hideIfFlag: 'vault_done' },
       },
       {
-        label: 'Comms Dome — Faint radio voices',
+        label: '📡 Comms Dome — Ghost radio',
         nextNodeId: 'comms_entry',
+        style: 'primary',
         incrementWing: true,
         condition: { hideIfFlag: 'comms_done' },
       },
       {
-        label: 'Unseal the Floor Hatch (Chapter 3)',
+        label: '🌀 Unseal the Floor Hatch (Ch. 3)',
         nextNodeId: 'floor_hatch',
+        style: 'success',
         condition: { minWings: 2 },
       },
     ],
@@ -123,19 +141,23 @@ export const STORY_NODES                            = {
     title: 'Cryopod Zero-Four',
     cardKey: 'scene_medbay',
     onEnterFlag: 'medbay_done',
+    loreQuote: 'MED-TAG: "DR. NADIA ORLOVA — CHIEF ACOUSTICIAN. Reserve Power: 11%."',
     body:
-      'Frost peels off a single powered cryopod standing knee-deep in still water. Through the ice, a woman’s eyes snap open.\n\nThe terminal reads: *DR. NADIA ORLOVA — CHIEF ACOUSTICIAN. Reserve Power: 11%.*\n\nYou only have time and battery for one action.',
+      'Rime peels from a solitary glowing cryopod knee-deep in still water. Behind clouded frost, a woman’s eyes snap awake.\n\nThe dying capacitor leaves time for one mercy — or one cold calculation.',
+    spoilerHint: 'Saving Dr. Orlova unlocks her defense relay & the Black Box Truth ending.',
     choices: [
       {
-        label: 'Thaw & revive Dr. Orlova',
+        label: '💚 Thaw & revive Dr. Orlova',
         nextNodeId: 'medbay_saved',
+        style: 'success',
         delta: { oxygen: -8, clarity: +12 },
         addFlag: 'orlova_saved',
         addItem: 'hadal_keycard',
       },
       {
-        label: 'Divert pod power to salvage patch & O₂',
+        label: '🔧 Divert power to O₂ & Hull',
         nextNodeId: 'medbay_salvaged',
+        style: 'danger',
         delta: { oxygen: +22, hull: +18, clarity: -14 },
         addFlag: 'orlova_left',
         addItem: 'pressure_seal',
@@ -148,12 +170,14 @@ export const STORY_NODES                            = {
     chapter: 'CHAPTER 2  •  MEDBAY',
     title: 'A Living Witness',
     cardKey: 'scene_medbay',
+    loreQuote: 'ORLOVA: "Listen closely — it isn’t hunting us. It’s only answering when we scream."',
     body:
-      'Nadia gasps warm mist into the cold room, clutching your wrist. "You came down? Listen — *it isn\'t hostile unless we scream at it.*" \n\nShe presses her **Command Keycard** into your palm and sets up an acoustic relay to *Pelagos-II*.\n\n*Ally gained: Dr. Orlova will back you in the final descent.*',
+      'Nadia breathes warm mist into the freezing bay and presses her crimson **Command Keycard** into your glove. Within minutes, she bridges HADAL-9’s acoustic relay directly to *Pelagos-II*.\n\n*Ally joined: Dr. Orlova will back you below.*',
     choices: [
       {
-        label: 'Return to Observation Dome',
+        label: '↩️ Return to Observation Dome',
         nextNodeId: 'station_hub',
+        style: 'primary',
       },
     ],
   },
@@ -163,12 +187,14 @@ export const STORY_NODES                            = {
     chapter: 'CHAPTER 2  •  MEDBAY',
     title: 'Cold Arithmetic',
     cardKey: 'scene_medbay',
+    loreQuote: 'MONITOR: "Pod-04 vitals flatlined. Reserve oxygen routed to Pelagos-II."',
     body:
-      'The frost thickens and the heart monitor flattens to a soft green line. Your oxygen tanks hiss back toward full, and a fresh Titanium Patch seals your satchel.\n\nYou force yourself not to look back at the glass.',
+      'Frost seals the viewport opaque. Your tanks hiss comfortably toward full, and a fresh Titanium Patch locks onto your belt.\n\nThe silence in the room weighs heavier than the ocean above.',
     choices: [
       {
-        label: 'Return to Observation Dome',
+        label: '↩️ Return to Observation Dome',
         nextNodeId: 'station_hub',
+        style: 'primary',
       },
     ],
   },
@@ -180,18 +206,21 @@ export const STORY_NODES                            = {
     title: 'Broken Containment',
     cardKey: 'monster_dreadcrab',
     onEnterFlag: 'vault_done',
-    body:
-      'Torn containment chains sway in the current. On a dry catwalk rests a salvageable **Pneumatic Lance** — just above something breathing beneath the grated floor.\n\nBarnacled claws scrape upward wearing pieces of an orange crew suit.',
     onEnterItem: 'harpoongun',
+    loreQuote: 'VAULT-03: "Recovered object beats once every 14 seconds. Scavengers won’t leave it."',
+    body:
+      'Torn chains drift in the cold surge. Along the dry catwalk gleams a salvaged **Pneumatic Lance**.\n\nBelow the grate, barnacled claws scrape upward — bolted with torn orange sleeves from HADAL-9’s vanished dive team.',
     choices: [
       {
-        label: 'Snatch the Pneumatic Lance & engage!',
+        label: '🔱 Snatch the Lance & engage!',
         nextNodeId: 'combat_dreadcrab',
+        style: 'danger',
         delta: { clarity: +4 },
       },
       {
-        label: 'Check dead diver suit for spare O₂ first',
+        label: '🫧 Check suit tank for spare O₂',
         nextNodeId: 'combat_dreadcrab',
+        style: 'primary',
         delta: { oxygen: +12, hull: -8 },
       },
     ],
@@ -202,8 +231,9 @@ export const STORY_NODES                            = {
     chapter: 'ENCOUNTER 2  •  VAULT',
     title: 'Scrap-Shell Dreadcrab',
     cardKey: 'monster_dreadcrab',
+    loreQuote: 'SCANNER: "Weak hydraulic joints exposed between fused suit plates."',
     body:
-      'The armored titan surges out of the flooded pit, clamping down hard on the catwalk rail. Something glowing cyan pulses beneath its chest plate.',
+      'The armored titan heaves from the flooded pit and crunches onto the rail. Beneath its ribcage pulses a brilliant cyan orb.',
     monsterId: 'mire_crab',
     afterCombatNext: {
       victory: 'vault_after',
@@ -217,12 +247,14 @@ export const STORY_NODES                            = {
     chapter: 'CHAPTER 2  •  SPECIMEN VAULT',
     title: 'The Living Pearl',
     cardKey: 'scene_station_hub',
+    loreQuote: 'HUD MATCH: "Harmonic signature of pearl matches Floor Hatch — 99.4%."',
     body:
-      'Steam rises from the Dreadcrab\'s cracked shell. Nestled inside a rib of fused titanium sits a warm cyan orb — a **Living Pearl** pulsing softly in rhythm with the Floor Hatch below.\n\nYour hull scanner logs an unmistakable harmonic match.',
+      'Warm mist curls from the cracked shell. Nestled between fused titanium ribs glows a **Living Pearl** — pulsing calmly in exact rhythm with the Floor Hatch below.',
     choices: [
       {
-        label: 'Return to Observation Dome',
+        label: '↩️ Return to Observation Dome',
         nextNodeId: 'station_hub',
+        style: 'primary',
       },
     ],
   },
@@ -234,17 +266,20 @@ export const STORY_NODES                            = {
     title: 'The Singing Dish',
     cardKey: 'monster_siphonophore',
     onEnterFlag: 'comms_done',
+    loreQuote: 'STATIC: "—do not answer the violet ribbons—they learn your voice in seconds—"',
     body:
-      'The outer dome is shattered open to the trench. Inside, a luminous ribbon-creature drifts beside the dish — repeating fragments of human voices.\n\nClamped to the console base sits the glowing **Choir Recorder (Black Box)**.',
+      'Glass ribs hang open to the trench. Beside the shattered radio dish drifts a luminous ribbon-colony, humming fragments of missing crew roll-calls.\n\nClamped to the desk base waits the glowing **Choir Recorder**.',
     choices: [
       {
-        label: 'Enter quietly for the Black Box',
+        label: '🤫 Slip in quietly for Black Box',
         nextNodeId: 'combat_siphonophore',
+        style: 'success',
         delta: { clarity: +6 },
       },
       {
-        label: 'Jam the dish first to clear static',
+        label: '📡 Jam the dish to cut static',
         nextNodeId: 'combat_siphonophore',
+        style: 'primary',
         delta: { oxygen: -6, clarity: -4 },
         addFlag: 'dish_jammed',
       },
@@ -256,8 +291,9 @@ export const STORY_NODES                            = {
     chapter: 'ENCOUNTER 3  •  COMMS DOME',
     title: 'Choir Siphonophore',
     cardKey: 'monster_siphonophore',
+    loreQuote: 'WARNING: "High-beam strobes trigger aggressive chorus discharge."',
     body:
-      'Violet filaments bloom wide like stained glass, humming a lullaby in *your own voice* from the open cockpit speaker.',
+      'Violet filaments unfurl like cathedral stained glass — softly singing a lullaby in *your exact voice* through the open cockpit speaker.',
     monsterId: 'echo_jelly',
     afterCombatNext: {
       victory: 'comms_after',
@@ -271,12 +307,14 @@ export const STORY_NODES                            = {
     chapter: 'CHAPTER 2  •  COMMS DOME',
     title: 'Seven Minutes of Proof',
     cardKey: 'relic_black_box',
+    loreQuote: 'DAY 209: "The ocean floor opened. It isn’t stone — it’s a door listening for ten thousand years."',
     body:
-      'You pry the weathered **Choir Recorder** free from the steel grate. Cyan waveforms flicker across its cracked lens.\n\nOne audio timestamp plays cleanly: *"Day 209. The trench floor opened. It isn\'t stone — it\'s a door that\'s been listening for ten thousand years."*',
+      'You wrench the weathered **Choir Recorder** free from steel grating. Cyan acoustic waves shimmer above its scratched lens — undeniable proof of what woke beneath HADAL-9.',
     choices: [
       {
-        label: 'Return to Observation Dome',
+        label: '↩️ Return to Observation Dome',
         nextNodeId: 'station_hub',
+        style: 'primary',
       },
     ],
   },
@@ -287,19 +325,21 @@ export const STORY_NODES                            = {
     chapter: 'CHAPTER 3  •  10,120m',
     title: 'The Door Beneath',
     cardKey: 'scene_cathedral',
-    prelude:
-      'The heavy circular hatch unseals with a sub-bass thrum that rattles your teeth. Cold golden-cyan light pours upward.',
+    prelude: 'The circular Floor Hatch unseals with a sub-bass note that vibrates in your teeth.\nGolden-cyan starlight rises from beneath the crust.',
+    loreQuote: 'SONAR: "Carved geometry extends 400 meters deep. Age estimate: older than ice."',
     body:
-      'You lower *Pelagos-II* through the jagged rift beneath HADAL-9.\n\nTowering obsidian pillars carved with luminous geometric seams rise from the silt like a **Sunken Cathedral**. It is impossibly old — and humming awake.\n\nBefore the arch, a shadow vast as a warship uncoils.',
+      'You lower *Pelagos-II* through the rift beneath HADAL-9.\n\nObsidian pillars etched with pulsing cyan runes tower out of the silt like a **Sunken Cathedral**. Before its arch, a shadow vast as a cruiser uncoils.',
     choices: [
       {
-        label: 'Approach the glowing arch carefully',
+        label: '👁️ Approach the arch carefully',
         nextNodeId: 'combat_leviathan',
+        style: 'primary',
         delta: { oxygen: -4 },
       },
       {
-        label: 'Top up reserves from station umbilical (+O₂ / +Hull)',
+        label: '🔋 Top up O₂ & Hull from umbilical',
         nextNodeId: 'combat_leviathan',
+        style: 'success',
         delta: { oxygen: +14, hull: +12, clarity: -4 },
       },
     ],
@@ -310,8 +350,9 @@ export const STORY_NODES                            = {
     chapter: 'FINAL ENCOUNTER  •  10,400m',
     title: 'The Trench Leviathan',
     cardKey: 'monster_leviathan',
+    loreQuote: 'CATHEDRAL CHORD: "Three notes of warning. One note waiting for an answer."',
     body:
-      'A single cyan eye bigger than your submarine locks onto your floodlight. Every relic and ally you gathered now counts.',
+      'A single luminous eye larger than your bathyscaphe locks onto your beam. Every relic, scar, and ally you earned decides how this night ends.',
     monsterId: 'abyss_wyrm',
     afterCombatNext: {
       victory: 'finale_choice',
@@ -326,32 +367,37 @@ export const STORY_NODES                            = {
     chapter: 'FINALE  •  THE CATHEDRAL',
     title: 'The Last Transmission',
     cardKey: 'scene_cathedral',
-    prelude:
-      'Silence settles across the trench floor. Ahead, the monolith ring opens like a steady pulse.',
+    prelude: 'Silence settles softly across the trench floor.\nAhead, the monolith ring breathes golden-cyan light.',
+    loreQuote: 'FINAL LOG: "Ten thousand meters of water above. One frequency below. Choose what rises."',
     body:
-      'Your emergency ballast is primed. The surface is 10,400 meters above — and the Choir is waiting for your answer.\n\nWhat becomes of HADAL-9 and *Pelagos-II*?',
+      'Emergency ballast is armed. The morning Pacific hangs far overhead — while the ancient Choir waits quietly for your reply.\n\nHow does HADAL-9 end?',
     choices: [
       {
-        label: 'Answer the chord (Harmonic Covenant)',
+        label: '🌟 Answer the chord (True Ending)',
         nextNodeId: 'ending_covenant',
+        style: 'success',
         condition: { requiresItem: 'black_box', minClarity: 35 },
       },
       {
-        label: 'Bring Orlova & Black Box to the surface',
+        label: '📡 Bring Orlova & Black Box home',
         nextNodeId: 'ending_truth',
+        style: 'success',
         condition: { requiresFlag: 'orlova_saved', requiresItem: 'black_box' },
       },
       {
-        label: 'Overload reactor & seal the trench',
+        label: '🛡️ Overload reactor & seal trench',
         nextNodeId: 'ending_sacrifice',
+        style: 'danger',
       },
       {
-        label: 'Cut thrusters & drift into the Choir',
+        label: '🌀 Cut thrusters & join the Choir',
         nextNodeId: 'ending_echo',
+        style: 'primary',
       },
       {
-        label: 'Fire emergency ballast — escape alone',
+        label: '🌅 Fire ballast — escape alone',
         nextNodeId: 'ending_surface',
+        style: 'primary',
       },
     ],
   },
@@ -362,7 +408,7 @@ export const STORY_NODES                            = {
     chapter: 'EPILOGUE  •  TRUE ENDING',
     title: 'Harmonic Covenant',
     cardKey: 'ending_covenant',
-    body: 'You broadcast the Choir Recorder alongside the pulsing cyan pearl.',
+    body: 'You answer the Cathedral chord with the Choir Recorder and Living Pearl.',
     endingId: 'ending_covenant',
   },
   ending_truth: {
@@ -370,7 +416,7 @@ export const STORY_NODES                            = {
     chapter: 'EPILOGUE  •  GOOD ENDING',
     title: 'Black Box Truth',
     cardKey: 'relic_black_box',
-    body: 'You ascend beside Dr. Orlova, carrying undeniable proof.',
+    body: 'You ascend beside Dr. Orlova, carrying undeniable acoustic proof.',
     endingId: 'ending_truth',
   },
   ending_surface: {
@@ -378,7 +424,7 @@ export const STORY_NODES                            = {
     chapter: 'EPILOGUE  •  SURVIVAL',
     title: 'Surface Ascension',
     cardKey: 'ending_surface',
-    body: 'Emergency ballast fires. Sunlight pierces the gloom.',
+    body: 'Emergency ballast fires. Amber dawn breaks over the waves.',
     endingId: 'ending_surface',
   },
   ending_sacrifice: {
@@ -394,7 +440,7 @@ export const STORY_NODES                            = {
     chapter: 'EPILOGUE  •  MYSTERY',
     title: 'Echo of the Choir',
     cardKey: 'scene_cathedral',
-    body: 'Your ascent lamps fade out as the ancient pillars begin to sing.',
+    body: 'Cockpit lamps fade as the obsidian pillars begin to sing.',
     endingId: 'ending_echo',
   },
   ending_defeat: {
@@ -402,7 +448,7 @@ export const STORY_NODES                            = {
     chapter: 'EPILOGUE  •  BAD ENDING',
     title: 'Claimed by the Trench',
     cardKey: 'monster_leviathan',
-    body: 'Pressure overcomes the last seam of titanium.',
+    body: 'Pressure claims the last seam of titanium.',
     endingId: 'ending_defeat',
   },
 };

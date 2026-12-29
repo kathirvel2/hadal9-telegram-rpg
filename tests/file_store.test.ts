@@ -69,11 +69,11 @@ test('TelegramClient uploads bundled local card bytes and caches file_id', async
     const fakeBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
     const tg = new TelegramClient('tok', 'https://example.com/cards', store, async () => fakeBytes);
 
-    await tg.sendCardPhoto('123', 'cover_hadal9', 'Hello trench');
+    await tg.sendCardPhotoHtml('123', 'cover_hadal9', '<b>Hello trench</b>');
     assert.equal(sawFormData, true, 'First send should upload local card via FormData');
     assert.equal(await store.getCachedFileId('cover_hadal9'), 'tg-local-id-99');
 
-    await tg.sendCardPhoto('123', 'cover_hadal9', 'Second send');
+    await tg.sendCardPhotoHtml('123', 'cover_hadal9', '<b>Second send</b>');
     assert.equal(sawCachedId, true, 'Second send should reuse cached file_id');
   } finally {
     globalThis.fetch = originalFetch;

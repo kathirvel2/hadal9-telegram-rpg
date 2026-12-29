@@ -1,3 +1,11 @@
+export type ButtonStyle = 'primary' | 'success' | 'danger';
+
+export interface KeyboardOption {
+  label: string;
+  action: string;
+  style?: ButtonStyle;
+}
+
 export interface StatDelta {
   oxygen?: number;
   hull?: number;
@@ -33,6 +41,8 @@ export interface PlayerState {
   visited: string[];
   wingCount: number;
   lastCombat: CombatRecord | null;
+  /** Last Reply Keyboard mapping so tapped button text routes accurately even after restarts. */
+  activeButtons?: KeyboardOption[];
   runCount: number;
   updatedAt: number;
 }
@@ -49,6 +59,7 @@ export interface CombatTactic {
   id: string;
   label: string;
   shortDesc: string;
+  style?: ButtonStyle;
   affinity: TacticAffinity;
   bonusItemId?: string;
   bonusFlag?: string;
@@ -109,6 +120,7 @@ export interface ChoiceCondition {
 export interface StoryChoice {
   label: string;
   nextNodeId: string;
+  style?: ButtonStyle;
   delta?: StatDelta;
   addItem?: string;
   removeItem?: string;
@@ -123,21 +135,22 @@ export interface StoryNode {
   chapter: string;
   title: string;
   cardKey: string;
-  /** Optional short dramatic beat sent right before the main card (with typing indicator). */
+  /** Atmospheric transmission streamed live (via sendMessageDraft or typing pacing) before the card. */
   prelude?: string;
+  /** In-universe radio intercept, log entry, or Choir whisper rendered inside a Telegram blockquote. */
+  loreQuote?: string;
+  /** Optional tap-to-reveal hidden detail rendered with <tg-spoiler>. */
+  spoilerHint?: string;
   body: string;
-  /** Automatically apply these changes when arriving at the node (first time per visit). */
   onEnterDelta?: StatDelta;
   onEnterItem?: string;
   onEnterFlag?: string;
-  /** If set, this node launches an automatic choice-driven combat encounter. */
   monsterId?: string;
   afterCombatNext?: {
     victory: string;
     narrowEscape: string;
     defeat: string;
   };
-  /** If set, this node concludes the run with an ending card. */
   endingId?: string;
   choices?: StoryChoice[];
 }

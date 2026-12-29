@@ -39,6 +39,7 @@ export class D1GameStore implements GameStore {
       visited: safeJsonArray(row.visited_json),
       wingCount: Number(row.wing_count ?? 0),
       lastCombat: row.last_combat_json ? JSON.parse(String(row.last_combat_json)) : null,
+      activeButtons: row.active_buttons_json ? JSON.parse(String(row.active_buttons_json)) : [],
       runCount: Number(row.run_count ?? 1),
       updatedAt: Number(row.updated_at ?? Date.now()),
     };
@@ -50,8 +51,8 @@ export class D1GameStore implements GameStore {
         `INSERT INTO players (
           chat_id, username, node_id, oxygen, hull, clarity,
           flags_json, items_json, visited_json, wing_count,
-          last_combat_json, run_count, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          last_combat_json, active_buttons_json, run_count, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(chat_id) DO UPDATE SET
           username = excluded.username,
           node_id = excluded.node_id,
@@ -63,6 +64,7 @@ export class D1GameStore implements GameStore {
           visited_json = excluded.visited_json,
           wing_count = excluded.wing_count,
           last_combat_json = excluded.last_combat_json,
+          active_buttons_json = excluded.active_buttons_json,
           run_count = excluded.run_count,
           updated_at = excluded.updated_at`,
       )
@@ -78,6 +80,7 @@ export class D1GameStore implements GameStore {
         JSON.stringify(state.visited),
         state.wingCount,
         state.lastCombat ? JSON.stringify(state.lastCombat) : null,
+        JSON.stringify(state.activeButtons ?? []),
         state.runCount,
         state.updatedAt,
       )

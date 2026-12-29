@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS players (
   visited_json TEXT NOT NULL DEFAULT '[]',
   wing_count INTEGER NOT NULL DEFAULT 0,
   last_combat_json TEXT,
+  active_buttons_json TEXT,
   run_count INTEGER NOT NULL DEFAULT 1,
   updated_at INTEGER NOT NULL
 );

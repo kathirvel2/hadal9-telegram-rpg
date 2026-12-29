@@ -5,11 +5,20 @@ import {
   chooseOption,
   createNewPlayer,
   executeCombatTactic,
-  formatCombatSummaryText,
-  renderCodexText,
+  formatCombatSummaryHtml,
+  renderCodexHtml,
   renderNodeCard,
+  renderStatusHtml,
 } from '../src/engine/game.ts';
 import { MemoryGameStore } from '../src/engine/store.ts';
+
+function stripHtml(html: string): string {
+  return html
+    .replace(/<[^>]+>/g, '')
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&amp;', '&');
+}
 
 async function main() {
   const rl = readline.createInterface({ input, output });
@@ -27,55 +36,60 @@ async function main() {
     const card = renderNodeCard(node, state, unlocks);
 
     console.log(`\n[CARD: ${card.cardKey}.jpg]`);
-    console.log(card.caption);
+    console.log(stripHtml(card.captionHtml));
     console.log('');
 
-    card.buttons.forEach((row, idx) => {
-      const btn = row[0];
-      console.log(`  [${idx + 1}] ${btn.text}`);
+    const choices = card.options.filter((o) => o.action !== 'act:status' && o.action !== 'act:codex');
+    choices.forEach((btn, idx) => {
+      const color = btn.style ? ` [${btn.style.toUpperCase()}]` : '';
+      console.log(`  [${idx + 1}] ${btn.label}${color}`);
     });
-    console.log('  [c] View Codex   [q] Quit');
+    console.log('  [s] Status   [c] Codex   [q] Quit');
 
     const raw = (await rl.question('\n> Choose: ')).trim().toLowerCase();
     if (raw === 'q') break;
+    if (raw === 's') {
+      console.log('\n' + stripHtml(renderStatusHtml(state, await store.getUnlocks(chatId))));
+      continue;
+    }
     if (raw === 'c') {
-      console.log('\n' + renderCodexText(await store.getUnlocks(chatId)));
+      console.log('\n' + stripHtml(renderCodexHtml(await store.getUnlocks(chatId))));
       continue;
     }
 
     const pick = Number.parseInt(raw, 10) - 1;
-    const btn = card.buttons[pick]?.[0];
+    const btn = choices[pick];
     if (!btn) {
       console.log('Invalid selection.');
       continue;
     }
 
-    if (btn.callback_data === 'act:restart') {
+    if (btn.action === 'act:restart') {
       state = createNewPlayer(chatId, 'Diver', state.runCount + 1);
       await store.savePlayer(state);
       for (const item of state.items) await store.addUnlock(chatId, 'relic', item);
       continue;
     }
 
-    if (btn.callback_data === 'act:codex') {
-      console.log('\n' + renderCodexText(await store.getUnlocks(chatId)));
+    if (btn.action === 'act:codex') {
+      console.log('\n' + stripHtml(renderCodexHtml(await store.getUnlocks(chatId))));
       continue;
     }
 
-    if (btn.callback_data.startsWith('ch:')) {
-      const out = chooseOption(state, Number.parseInt(btn.callback_data.slice(3), 10));
+    if (btn.action.startsWith('ch:')) {
+      const out = chooseOption(state, Number.parseInt(btn.action.slice(3), 10));
       state = out.state;
       await store.savePlayer(state);
       for (const u of out.unlocked) await store.addUnlock(chatId, u.kind, u.itemId);
       if (out.preludeText) console.log(`\n... ${out.preludeText}`);
-    } else if (btn.callback_data.startsWith('tac:')) {
-      const out = executeCombatTactic(state, btn.callback_data.slice(4));
+    } else if (btn.action.startsWith('tac:')) {
+      const out = executeCombatTactic(state, btn.action.slice(4));
       state = out.state;
       await store.savePlayer(state);
       for (const u of out.unlocked) await store.addUnlock(chatId, u.kind, u.itemId);
       if (out.combatReport) {
         console.log('\n--- AUTO-COMBAT LOG ---');
-        console.log(formatCombatSummaryText(out.combatReport));
+        console.log(stripHtml(formatCombatSummaryHtml(out.combatReport)));
         console.log('-----------------------');
       }
       if (out.preludeText) console.log(`\n... ${out.preludeText}`);

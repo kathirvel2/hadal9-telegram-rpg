@@ -3,6 +3,7 @@ import { START_NODE_ID, STORY_NODES } from '../data/story.js';
              
                   
                
+                 
               
             
               
@@ -13,6 +14,33 @@ import { getAvailableTactics, resolveAutoCombat,            } from './combat.js'
 
 function clampStat(val        )         {
   return Math.max(0, Math.min(100, Math.round(val)));
+}
+
+export function escapeHtml(raw        )         {
+  return raw
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;');
+}
+
+/**
+ * Formats story text safely as Telegram HTML, converting **bold** and *italic*
+ * after escaping any raw angle brackets or ampersands.
+ */
+export function formatLoreText(raw        )         {
+  let out = escapeHtml(raw);
+  out = out.replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
+  out = out.replace(/\*([^*\n]+)\*/g, '<i>$1</i>');
+  return out;
+}
+
+export function miniBar(value        )         {
+  const filled = Math.max(0, Math.min(4, Math.round((value / 100) * 4)));
+  return `${'▓'.repeat(filled)}${'░'.repeat(4 - filled)}`;
+}
+
+export function formatHudBar(state             )         {
+  return `<code>O₂ ${miniBar(state.oxygen)} ${state.oxygen}% │ HULL ${miniBar(state.hull)} ${state.hull}% │ CLR ${miniBar(state.clarity)} ${state.clarity}%</code>`;
 }
 
 export function createNewPlayer(chatId        , username                = null, runCount = 1)              {
@@ -29,6 +57,7 @@ export function createNewPlayer(chatId        , username                = null, 
     visited: [START_NODE_ID],
     wingCount: 0,
     lastCombat: null,
+    activeButtons: [],
     runCount,
     updatedAt: Date.now(),
   };
@@ -51,10 +80,10 @@ export function applyDelta(state             , delta           )       {
 
 export function formatDeltaLine(delta           )         {
   const parts           = [];
-  if (delta.oxygen) parts.push(`O2 ${delta.oxygen > 0 ? '+' : ''}${delta.oxygen}`);
-  if (delta.hull) parts.push(`Hull ${delta.hull > 0 ? '+' : ''}${delta.hull}`);
-  if (delta.clarity) parts.push(`Clarity ${delta.clarity > 0 ? '+' : ''}${delta.clarity}`);
-  return parts.join(' | ');
+  if (delta.oxygen) parts.push(`O₂ ${delta.oxygen > 0 ? '+' : ''}${delta.oxygen}%`);
+  if (delta.hull) parts.push(`Hull ${delta.hull > 0 ? '+' : ''}${delta.hull}%`);
+  if (delta.clarity) parts.push(`Clarity ${delta.clarity > 0 ? '+' : ''}${delta.clarity}%`);
+  return parts.join('  •  ');
 }
 
 export function meetsCondition(state             , cond                  )          {
@@ -190,48 +219,63 @@ export function executeCombatTactic(
   };
 }
 
-export function formatHudBar(state             )         {
-  return `O2: ${state.oxygen}%  |  Hull: ${state.hull}%  |  Clarity: ${state.clarity}%`;
+/**
+ * Strips HTML tags to measure visible character length against Telegram's caption limit.
+ */
+export function visibleLength(html        )         {
+  return html
+    .replace(/<[^>]+>/g, '')
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&amp;', '&').length;
 }
 
-export function formatCombatSummaryText(record              )         {
-  const header =
+export function formatCombatSummaryHtml(record              )         {
+  const badge =
     record.outcome === 'VICTORY'
-      ? `VICTORY — ${record.monsterName}`
+      ? '🏆 <b>ENCOUNTER CLEARED</b>'
       : record.outcome === 'NARROW_ESCAPE'
-        ? `NARROW ESCAPE — ${record.monsterName}`
-        : `HULL BREACH — ${record.monsterName}`;
+        ? '⚠️ <b>NARROW ESCAPE</b>'
+        : '💀 <b>HULL COMPROMISED</b>';
 
-  const lines = [header, `Tactic: ${record.tacticLabel}`, ''];
-  for (const round of record.rounds) lines.push(`• ${round}`);
-
-  if (record.relicProcs.length > 0) {
-    lines.push('');
-    for (const proc of record.relicProcs) lines.push(`+ ${proc}`);
-  }
+  const roundLines = record.rounds.map((r) => `• ${escapeHtml(r)}`).join('\n');
+  const relicBlock =
+    record.relicProcs.length > 0
+      ? `\n\n<b>Relic &amp; Ally Sync</b>\n${record.relicProcs.map((p) => `✦ ${escapeHtml(p)}`).join('\n')}`
+      : '';
 
   const deltaText = formatDeltaLine(record.delta);
-  if (deltaText) {
-    lines.push('', `Impact: ${deltaText}`);
-  }
+  const lootLine =
+    record.lootItemId && ITEMS[record.lootItemId]
+      ? `\n🎁 <b>Recovered:</b> ${escapeHtml(ITEMS[record.lootItemId].name)}`
+      : '';
 
-  if (record.lootItemId && ITEMS[record.lootItemId]) {
-    lines.push(`Loot Found: ${ITEMS[record.lootItemId].name}`);
-  }
-
-  return lines.join('\n');
+  return [
+    `${badge}  —  <i>${escapeHtml(record.monsterName)}</i>`,
+    `<code>Tactic: ${escapeHtml(record.tacticLabel)}</code>`,
+    '',
+    `<blockquote expandable>${roundLines}${relicBlock}</blockquote>`,
+    deltaText ? `<code>${escapeHtml(deltaText)}</code>` : '',
+    lootLine.trim(),
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
                                
                   
-                  
-                                                                 
+                                                                                     
+                      
+                                                                              
+                                   
+                                                                                    
+                            
  
 
-function trimCaption(text        , max = 1000)         {
-  if (text.length <= max) return text;
-  return `${text.slice(0, max - 3)}...`;
-}
+export const UTILITY_ROW                   = [
+  { label: '📊 Status', action: 'act:status' },
+  { label: '📖 Codex', action: 'act:codex' },
+];
 
 export function renderNodeCard(
   node           ,
@@ -241,130 +285,145 @@ export function renderNodeCard(
   if (node.endingId && ENDINGS[node.endingId]) {
     const ending = ENDINGS[node.endingId];
     const unlockedCount = new Set([...unlocks.endings, ending.id]).size;
-    const caption = trimCaption(
-      [
-        `${ending.code}  •  ${ending.tier}`,
-        ending.title.toUpperCase(),
-        '',
-        ending.epilogue,
-        '',
-        `Final Vitals — ${formatHudBar(state)}`,
-        `Endings Unlocked: ${unlockedCount}/${TOTAL_ENDINGS}  |  Run #${state.runCount}`,
-      ].join('\n'),
-    );
+
+    const captionHtml = [
+      `<b>${ending.icon} ${escapeHtml(ending.code)}  •  ${escapeHtml(ending.tier)}</b>`,
+      `<b>${escapeHtml(ending.title.toUpperCase())}</b>`,
+      '',
+      `<blockquote>${formatLoreText(ending.epilogue)}</blockquote>`,
+      '',
+      formatHudBar(state),
+      `<i>Endings Unlocked: ${unlockedCount}/${TOTAL_ENDINGS}  •  Run #${state.runCount}</i>`,
+    ].join('\n');
+
+    const options                   = [
+      { label: '🔄 Dive Again (New Run)', action: 'act:restart', style: 'success' },
+      { label: `📖 Archive Codex (${unlockedCount}/${TOTAL_ENDINGS})`, action: 'act:codex', style: 'primary' },
+    ];
 
     return {
       cardKey: ending.cardKey,
-      caption,
-      buttons: [
-        [{ text: 'Dive Again (New Run)', callback_data: 'act:restart' }],
-        [{ text: `View Codex (${unlockedCount}/${TOTAL_ENDINGS})`, callback_data: 'act:codex' }],
-      ],
+      captionHtml,
+      keyboardRows: options.map((o) => [o]),
+      options,
     };
   }
 
   if (node.monsterId && MONSTERS[node.monsterId]) {
     const monster = MONSTERS[node.monsterId];
     const tactics = getAvailableTactics(monster, state);
-    const caption = trimCaption(
-      [
-        `${node.chapter}`,
-        `${monster.name.toUpperCase()}  •  Threat ${'★'.repeat(monster.threat)}`,
-        '',
-        node.body,
-        '',
-        `Hint: ${monster.weakHint}`,
-        '',
-        formatHudBar(state),
-      ].join('\n'),
-    );
 
-    const buttons = tactics.map((t) => [
-      { text: `${t.label} (${t.shortDesc})`, callback_data: `tac:${t.id}` },
-    ]);
+    const parts = [
+      `<b>${escapeHtml(node.chapter)}</b>`,
+      `⚠️ <b>${escapeHtml(monster.name.toUpperCase())}</b>  <code>${'★'.repeat(monster.threat)}</code>`,
+      '',
+      formatLoreText(node.body),
+    ];
+
+    if (node.loreQuote) {
+      parts.push('', `<blockquote>${escapeHtml(node.loreQuote)}</blockquote>`);
+    }
+
+    parts.push('', `<tg-spoiler>💡 ${escapeHtml(monster.weakHint)}</tg-spoiler>`, '', formatHudBar(state));
+
+    const options                   = tactics.map((t) => ({
+      label: `${t.label} · ${t.shortDesc}`,
+      action: `tac:${t.id}`,
+      style: t.style,
+    }));
 
     return {
       cardKey: monster.cardKey,
-      caption,
-      buttons,
+      captionHtml: parts.join('\n'),
+      keyboardRows: [...options.map((o) => [o]), UTILITY_ROW],
+      options: [...options, ...UTILITY_ROW],
     };
   }
 
   const visible = getVisibleChoices(node, state);
-  const caption = trimCaption(
-    [
-      node.chapter,
-      node.title.toUpperCase(),
-      '',
-      node.body,
-      '',
-      formatHudBar(state),
-    ].join('\n'),
-  );
+  const parts = [
+    `<b>${escapeHtml(node.chapter)}</b>`,
+    `<b>${escapeHtml(node.title.toUpperCase())}</b>`,
+    '',
+    formatLoreText(node.body),
+  ];
 
-  const buttons = visible.map((choice, idx) => [
-    { text: choice.label, callback_data: `ch:${idx}` },
-  ]);
+  if (node.loreQuote) {
+    parts.push('', `<blockquote>${escapeHtml(node.loreQuote)}</blockquote>`);
+  }
+
+  if (node.spoilerHint) {
+    parts.push('', `<tg-spoiler>▸ ${escapeHtml(node.spoilerHint)}</tg-spoiler>`);
+  }
+
+  parts.push('', formatHudBar(state));
+
+  const options                   = visible.map((choice, idx) => ({
+    label: choice.label,
+    action: `ch:${idx}`,
+    style: choice.style,
+  }));
 
   return {
     cardKey: node.cardKey,
-    caption,
-    buttons,
+    captionHtml: parts.join('\n'),
+    keyboardRows: [...options.map((o) => [o]), UTILITY_ROW],
+    options: [...options, ...UTILITY_ROW],
   };
 }
 
-export function renderStatusText(state             , unlocks               )         {
+export function renderStatusHtml(state             , unlocks               )         {
   const itemLines =
     state.items.length > 0
-      ? state.items.map((id) => `• ${ITEMS[id]?.name ?? id}`).join('\n')
-      : '• None yet';
+      ? state.items.map((id) => `• <b>${escapeHtml(ITEMS[id]?.name ?? id)}</b> — <i>${escapeHtml(ITEMS[id]?.rarity ?? '')}</i>`).join('\n')
+      : '• <i>No relics recovered yet</i>';
 
   const allyLine = state.flags.includes('orlova_saved')
-    ? 'Dr. Nadia Orlova (Alive & Assisting)'
+    ? '🟢 Dr. Nadia Orlova <i>(Alive &amp; Assisting)</i>'
     : state.flags.includes('orlova_left')
-      ? 'None (Medbay diverted)'
-      : 'Unknown';
+      ? '🔴 None <i>(Medbay power diverted)</i>'
+      : '⚪ Unknown';
 
   return [
-    `PELAGOS-II STATUS  •  Run #${state.runCount}`,
+    `<b>📊 PELAGOS-II TELEMETRY</b>  •  <code>Run #${state.runCount}</code>`,
     formatHudBar(state),
-    `Current Node: ${STORY_NODES[state.nodeId]?.title ?? state.nodeId}`,
-    `Wings Explored: ${state.wingCount}/3`,
-    `Ally: ${allyLine}`,
     '',
-    'Relics & Gear:',
-    itemLines,
+    `<b>Sector:</b> ${escapeHtml(STORY_NODES[state.nodeId]?.title ?? state.nodeId)}`,
+    `<b>Wings Checked:</b> <code>${state.wingCount}/3</code>`,
+    `<b>Companion:</b> ${allyLine}`,
     '',
-    `Codex Progress: Endings ${unlocks.endings.length}/${TOTAL_ENDINGS} | Monsters ${unlocks.monsters.length}/${TOTAL_MONSTERS} | Relics ${unlocks.relics.length}/${TOTAL_RELICS}`,
+    `<blockquote expandable><b>Recovered Gear &amp; Relics</b>\n${itemLines}</blockquote>`,
+    '',
+    `<code>Endings ${unlocks.endings.length}/${TOTAL_ENDINGS} │ Bestiary ${unlocks.monsters.length}/${TOTAL_MONSTERS} │ Relics ${unlocks.relics.length}/${TOTAL_RELICS}</code>`,
   ].join('\n');
 }
 
-export function renderCodexText(unlocks               )         {
+export function renderCodexHtml(unlocks               )         {
   const endingLines = Object.values(ENDINGS).map((e) =>
     unlocks.endings.includes(e.id)
-      ? `• [✓] ${e.title} (${e.tier})`
-      : `• [?] ??? (${e.tier})`,
+      ? `• ${e.icon} <b>${escapeHtml(e.title)}</b> <i>(${escapeHtml(e.tier)})</i>`
+      : `• ❔ <tg-spoiler>Undiscovered — ${escapeHtml(e.tier)}</tg-spoiler>`,
   );
 
   const monsterLines = Object.values(MONSTERS).map((m) =>
-    unlocks.monsters.includes(m.id) ? `• [✓] ${m.name}` : '• [?] Undiscovered',
+    unlocks.monsters.includes(m.id)
+      ? `• ✅ <b>${escapeHtml(m.name)}</b>`
+      : '• ❔ <i>Unregistered contact</i>',
   );
 
   const relicLines = Object.values(ITEMS).map((r) =>
-    unlocks.relics.includes(r.id) ? `• [✓] ${r.name} — ${r.rarity}` : '• [?] Undiscovered',
+    unlocks.relics.includes(r.id)
+      ? `• ✅ <b>${escapeHtml(r.name)}</b> — <i>${escapeHtml(r.rarity)}</i>`
+      : '• ❔ <i>Unrecovered relic</i>',
   );
 
   return [
-    'HADAL-9 ARCHIVE CODEX',
+    '<b>📖 HADAL-9 ARCHIVE CODEX</b>',
+    '<i>Recovered records persist across every dive.</i>',
     '',
-    `ENDINGS (${unlocks.endings.length}/${TOTAL_ENDINGS})`,
-    ...endingLines,
-    '',
-    `BESTIARY (${unlocks.monsters.length}/${TOTAL_MONSTERS})`,
-    ...monsterLines,
-    '',
-    `RELICS (${unlocks.relics.length}/${TOTAL_RELICS})`,
-    ...relicLines,
+    `<blockquote expandable><b>ENDINGS (${unlocks.endings.length}/${TOTAL_ENDINGS})</b>\n${endingLines.join('\n')}</blockquote>`,
+    `<blockquote expandable><b>BESTIARY (${unlocks.monsters.length}/${TOTAL_MONSTERS})</b>\n${monsterLines.join('\n')}</blockquote>`,
+    `<blockquote expandable><b>RELICS (${unlocks.relics.length}/${TOTAL_RELICS})</b>\n${relicLines.join('\n')}</blockquote>`,
   ].join('\n');
 }
 

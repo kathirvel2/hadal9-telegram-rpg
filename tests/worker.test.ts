@@ -163,8 +163,7 @@ test('worker accepts valid webhook and caches file_id via waitUntil', async () =
     assert.equal(res.status, 200);
     await Promise.all(tasks);
 
-    assert.equal(calls.length, 1);
-    assert.ok(calls[0].url.endsWith('/sendPhoto'));
+    assert.ok(calls.some((c) => c.url.endsWith('/sendPhoto')), 'Expected sendPhoto call');
     const cached = await db
       .prepare('SELECT telegram_file_id FROM media_cache WHERE asset_key = ?')
       .bind('cover_hadal9')
