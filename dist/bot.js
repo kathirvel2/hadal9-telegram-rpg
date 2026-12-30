@@ -1,8 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { JsonFileGameStore } from './engine/file_store.js';
-import { TelegramClient } from './telegram/api.js';
-import { handleTelegramUpdate,                     } from './telegram/handler.js';
+import { handleStoryUpdate, StoryTelegramClient,                  } from './stories/handler.js';
+import { ReaderStore } from './stories/reader_store.js';
 
 /**
  * Lightweight zero-dependency .env loader (never overrides real env vars).
@@ -33,7 +32,7 @@ loadDotEnv();
 
 const token = (process.env.TELEGRAM_BOT_TOKEN || process.env.BOT_TOKEN || '').trim();
 if (!token || token.includes('replace-with')) {
-  console.error('[HADAL-9] ERROR: Missing TELEGRAM_BOT_TOKEN.');
+  console.error('[CHRONICLE] ERROR: Missing TELEGRAM_BOT_TOKEN.');
   console.error('  On Bot-Hosting.net: open Environment tab -> Add variable:');
   console.error('    Key: TELEGRAM_BOT_TOKEN   (check Secret)');
   console.error('    Value: your token from @BotFather');
@@ -41,34 +40,16 @@ if (!token || token.includes('replace-with')) {
   process.exit(1);
 }
 
-const assetBaseUrl =
-  process.env.ASSET_BASE_URL ||
-  'https://raw.githubusercontent.com/kathirvel2/hadal9-telegram-rpg/main/assets/cards';
-const pacingDelayMs = Number.parseInt(process.env.PACING_DELAY_MS || '800', 10);
-const dataFile = path.resolve(process.env.DATA_FILE || './data/hadal9_state.json');
-const cardsDir = path.resolve('./assets/cards');
-
-const store = new JsonFileGameStore(dataFile);
-
-async function loadLocalCard(cardKey        )                             {
-  const safeKey = path.basename(cardKey);
-  const fullPath = path.join(cardsDir, `${safeKey}.jpg`);
-  try {
-    if (!fs.existsSync(fullPath)) return null;
-    return await fs.promises.readFile(fullPath);
-  } catch {
-    return null;
-  }
-}
-
-const tg = new TelegramClient(token, assetBaseUrl, store, loadLocalCard);
+const dataFile = path.resolve(process.env.DATA_FILE || './data/stories_state.json');
+const store = new ReaderStore(dataFile);
+const tg = new StoryTelegramClient(token);
 
 let stopping = false;
 const abortController = new AbortController();
 
 for (const signal of ['SIGINT', 'SIGTERM']         ) {
   process.once(signal, () => {
-    console.log(`[HADAL-9] Received ${signal}, shutting down cleanly...`);
+    console.log(`[CHRONICLE] Received ${signal}, shutting down cleanly...`);
     stopping = true;
     abortController.abort();
   });
@@ -106,44 +87,39 @@ function sleep(ms        )                {
 async function main()                {
   const me = await botCall                                  ('getMe');
   if (!me.ok || !me.result) {
-    console.error(`[HADAL-9] Invalid TELEGRAM_BOT_TOKEN: ${me.description ?? 'Unknown error'}`);
+    console.error(`[CHRONICLE] Invalid TELEGRAM_BOT_TOKEN: ${me.description ?? 'Unknown error'}`);
     process.exit(1);
   }
 
-  // Ensure no leftover webhook prevents long polling
   await botCall('deleteWebhook');
   await tg.setMyCommands();
 
-  const localCards = fs.existsSync(cardsDir)
-    ? fs.readdirSync(cardsDir).filter((f) => f.endsWith('.jpg')).length
-    : 0;
-
-  console.log(`[HADAL-9] Online as @${me.result.username} (id: ${me.result.id})`);
-  console.log(`[HADAL-9] Save file: ${dataFile}`);
-  console.log(`[HADAL-9] Local cards bundled: ${localCards} | Pacing: ${pacingDelayMs}ms`);
-  console.log('[HADAL-9] Long polling started (timeout=50s)...');
+  console.log(`[CHRONICLE] Online as @${me.result.username} (id: ${me.result.id})`);
+  console.log(`[CHRONICLE] Reader state: ${dataFile}`);
+  console.log('[CHRONICLE] Live story: Twenty Thousand Leagues Under the Seas — Chapter 1');
+  console.log('[CHRONICLE] Mode: pure text, natural-pace streaming, colored Reply Keyboard');
 
   let offset = 0;
   let backoffMs = 2000;
 
   while (!stopping) {
     try {
-      const res = await botCall                  (
+      const res = await botCall               (
         'getUpdates',
         {
           offset,
           timeout: 50,
-          allowed_updates: ['message', 'callback_query'],
+          allowed_updates: ['message'],
         },
         abortController.signal,
       );
 
       if (!res.ok) {
         if (res.error_code === 401) {
-          console.error('[HADAL-9] Token rejected by Telegram (401). Stopping.');
+          console.error('[CHRONICLE] Token rejected by Telegram (401). Stopping.');
           process.exit(1);
         }
-        console.warn(`[HADAL-9] getUpdates warning: ${res.description ?? 'error'}`);
+        console.warn(`[CHRONICLE] getUpdates warning: ${res.description ?? 'error'}`);
         await sleep(backoffMs);
         backoffMs = Math.min(backoffMs * 2, 30000);
         continue;
@@ -157,11 +133,9 @@ async function main()                {
             offset = update.update_id + 1;
           }
           try {
-            await handleTelegramUpdate(update, store, tg, {
-              pacingDelayMs: Number.isFinite(pacingDelayMs) ? pacingDelayMs : 800,
-            });
+            await handleStoryUpdate(update, store, tg);
           } catch (err) {
-            console.error('[HADAL-9] Error handling update:', err);
+            console.error('[CHRONICLE] Error handling update:', err);
           }
         }
       }
@@ -169,17 +143,17 @@ async function main()                {
       if (stopping || (err instanceof Error && err.name === 'AbortError')) {
         break;
       }
-      console.error(`[HADAL-9] Poll error, retrying in ${backoffMs}ms:`, err);
+      console.error(`[CHRONICLE] Poll error, retrying in ${backoffMs}ms:`, err);
       await sleep(backoffMs);
       backoffMs = Math.min(backoffMs * 2, 30000);
     }
   }
 
-  console.log('[HADAL-9] Stopped cleanly.');
+  console.log('[CHRONICLE] Stopped cleanly.');
 }
 
 main().catch((err) => {
-  console.error('[HADAL-9] Fatal error:', err);
+  console.error('[CHRONICLE] Fatal error:', err);
   process.exit(1);
 });
 

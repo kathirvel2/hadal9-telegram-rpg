@@ -1,76 +1,47 @@
-# HADAL-9: The Sunken Signal
+# Chronicle — Live Classic Story Bot (Telegram)
 
-> **A choice-driven deep-ocean sci-fi RPG for Telegram**, complete with **12 card-like illustrations**, **automatic encounter combat**, **7 collectable relics**, **4 abyssal monsters**, ally consequences, persistent Archive Codex, and **6 unlockable endings**.
-
-Zero external npm dependencies — boots in **<1 second** on **Bot-Hosting.net (Node.js 24)** with **0 MB `node_modules`**, and stays compatible with **Cloudflare Workers + D1** for later scaling.
-
----
-
-## Option A — Deploy on Bot-Hosting.net (Fastest, Free Testing)
-
-### Upload as ZIP (Root-Ready)
-1. Use the prepared **`hadal9-bothosting.zip`** (or run `npm run package` to regenerate it).
-2. In **Bot-Hosting.net**, create a **Node.js** deployment (Runtime: **Node.js 24**).
-3. Open **Files → Upload** and upload `hadal9-bothosting.zip`, then click **Extract**.
-   - All files (`index.js`, `package.json`, `dist/`, `assets/`) sit directly at the **zip root** — no extra subfolder moving needed!
-   - Do **not** upload `node_modules` (this project needs zero npm packages!).
-4. Open **Startup** (Settings) and confirm:
-   - **Runtime:** `Node.js` — **Version:** `24`
-   - **Entry file:** `index.js`
-   - **Start command:** `Default`
-5. Open **Environment → Add variable**:
-   - **Key:** `TELEGRAM_BOT_TOKEN` (check **Secret**)
-   - **Value:** your bot token from `@BotFather`
-   *(Optional: `PACING_DELAY_MS` defaults to `800`, `DATA_FILE` defaults to `./data/hadal9_state.json`.)*
-6. Click **Start**!
-   - Saves, unlocks, and cached Telegram `file_id`s persist automatically in `./data/hadal9_state.json`.
-   - On first send, each card image uploads straight from the bundled `./assets/cards/` folder and caches its `file_id` forever.
-   - *(On Bot-Hosting's Free plan, click **Renew** every 4 days to keep the bot running.)*
-
-### Or Import Directly from GitHub
-In Bot-Hosting.net, choose **Import from GitHub** and select:
-`https://github.com/kathirvel2/hadal9-telegram-rpg`  
-Then add `TELEGRAM_BOT_TOKEN` in **Environment** and click **Start**.
+> **Timeless public-domain sci-fi novels, unfolded quietly in real time on Telegram.**
+> Pure living prose. Natural-pace AI draft streaming (`sendMessageDraft`). Colored Reply Keyboard buttons (Bot API 9.4+). Zero artificial images breaking the spell.
 
 ---
 
-## Option B — Local Playtest & Tests
+## Live Story Shelf (Project Gutenberg Classics)
+1. **Twenty Thousand Leagues Under the Seas** *(Jules Verne, 1870 · PG #164 · 44k+ downloads)* — **Chapter 1: "The Shifting Reef" (Live Now — 3 cliffhanger paths!)**
+2. **Frankenstein** *(Mary Shelley, PG #84 · 118k+ downloads)* — *Queued next*
+3. **The War of the Worlds** *(H. G. Wells, PG #36 · 50k+ downloads)* — *Queued next*
+4. **The Time Machine** *(H. G. Wells, PG #35 · 45k+ downloads)* — *Queued next*
+5. **The Invisible Man** *(H. G. Wells, PG #5230 · 30k+ downloads)* — *Queued next*
+6. **Journey to the Centre of the Earth** *(Jules Verne, PG #18857 · 27k+ downloads)* — *Queued next*
+7. **The Island of Doctor Moreau** *(H. G. Wells, PG #159 · 26k+ downloads)* — *Queued next*
+
+---
+
+## What Changed for Immersion
+- **Natural Writing Speed (No More Flash-Spam!):**
+  - Streams ~3 words per frame with **`490ms`** cadence, **`920ms`** pauses on `. ! ? … —`, and **`1,300ms`** breathing pauses between paragraphs via **`sendMessageDraft`** (HTML tags always stay balanced!).
+  - Toggle speed anytime with **`/speed`** or the **`Pace`** button (`Natural`, `Slow`, `Fast`).
+  - When **Forum Topic Mode** is off in `@BotFather`, falls back smoothly to paragraph-by-paragraph **`typing…`** pacing.
+- **Pure Living Text (No Images):** Story flow uses pure rich Telegram HTML (`<code>` scene stamps, `<i>` whispers, `<blockquote>` letters & cliffhangers) — no artificial photo breaks. *(Previous HADAL-9 files/assets remain in the repo untouched.)*
+- **Colored Reply Keyboard (Bot API 9.4+):** Instinctive moment-to-moment choices styled with `"primary"` (blue), `"success"` (green), and `"danger"` (red).
+
+---
+
+## Deploy on Bot-Hosting.net
+1. Pull latest from **`https://github.com/kathirvel2/hadal9-telegram-rpg`** (or upload **`hadal9-bothosting.zip`** and extract at `/`).
+2. Confirm **Startup**:
+   - Runtime: **Node.js 24**
+   - Entry file: **`index.js`**
+   - Start command: **Default**
+3. Confirm **Environment**:
+   - `TELEGRAM_BOT_TOKEN` (Secret) = token from `@BotFather`
+4. Click **Start** and send **`/start`**.
+5. *(Recommended for true smooth word-by-word animation: enable **Forum Topic Mode** for your bot in `@BotFather` → Bot Settings → Group Privacy → Forum Topic Mode.)*
+
+---
+
+## Local Commands
 ```bash
-npm test          # Run story, combat, persistence, Worker & index.js tests
-npm run play      # Play the entire game in your terminal (no token needed!)
-npm run build     # Rebuild dist/ plain JS files from src/
-npm run package   # Build fresh ../hadal9-bothosting.zip for upload
+npm test      # Verify all story links, HTML balancer, natural streamer & keyboard flow
+npm run build # Rebuild plain JS into dist/ (committed for GitHub imports)
+npm run package # Build fresh ../hadal9-bothosting.zip
 ```
-
-Run live from your computer:
-```bash
-TELEGRAM_BOT_TOKEN="YOUR_TOKEN" npm start
-```
-
----
-
-## Option C — Future Upgrade: Cloudflare Workers + D1 (Zero Card, No 4-Day Renewal)
-The TypeScript Worker entrypoint (`src/index.ts`), `wrangler.toml`, and `migrations/0001_init.sql` remain intact when you are ready to move off polling:
-```bash
-npx wrangler login
-npx wrangler d1 create hadal9-db        # paste database_id into wrangler.toml
-npx wrangler d1 migrations apply hadal9-db --remote
-npx wrangler secret put TELEGRAM_BOT_TOKEN
-npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
-npx wrangler secret put ADMIN_SECRET
-npx wrangler deploy
-```
-Then open once:
-`https://<your-worker>.<your-subdomain>.workers.dev/setup-webhook?secret=<ADMIN_SECRET>`
-
----
-
-## Project Structure
-- `index.js` — Root Node.js entrypoint for Bot-Hosting.net
-- `dist/` — Prebuilt zero-dependency plain ESM JavaScript (Node 20/22/24/26)
-- `assets/cards/` — 12 generated card illustrations (scenes, monsters, relic, endings)
-- `docs/STORY_BIBLE.md` — Plot arc, stats, relics, bestiary & endings reference
-- `src/` — TypeScript source (`data/`, `engine/`, `telegram/`, `bot.ts`, Worker `index.ts`)
-- `migrations/0001_init.sql` — Optional Cloudflare D1 schema
-- `scripts/` — `build_dist.mjs`, `play_cli.ts`, `poll_local.ts`
-- `tests/` — Automated graph, asset, caption, combat, store & Worker tests
