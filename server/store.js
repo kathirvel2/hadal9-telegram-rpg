@@ -17,9 +17,10 @@ function createFreshUser(identity, startingBalance = CONFIG.startingBalance) {
     losses: 0,
     tradesCount: 0,
     resets: 0,
-    positions: {}, // { [symbol]: { symbol, qty, avgPrice, tp: number|null, sl: number|null, openedAt } }
-    orders: [],    // pending limit orders
-    history: [],   // filled trade history (newest first, capped at 120)
+    positions: {},
+    orders: [],
+    history: [],
+    equityCurve: [{ at: now, equity: startingBalance }],
     createdAt: now,
     updatedAt: now,
   };
@@ -30,7 +31,7 @@ export class PaperStore {
     this.filePath = filePath;
     this.saveTimer = null;
     this.data = {
-      version: 1,
+      version: 2,
       nextOrderId: 1,
       nextTradeId: 1,
       users: {},
@@ -46,7 +47,7 @@ export class PaperStore {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object' && parsed.users) {
         this.data = {
-          version: 1,
+          version: 2,
           nextOrderId: Number(parsed.nextOrderId || 1),
           nextTradeId: Number(parsed.nextTradeId || 1),
           users: parsed.users,
@@ -86,6 +87,10 @@ export class PaperStore {
       this.scheduleSave();
     } else {
       let changed = false;
+      if (!Array.isArray(user.equityCurve)) {
+        user.equityCurve = [{ at: user.createdAt || Date.now(), equity: user.startingBalance || CONFIG.startingBalance }];
+        changed = true;
+      }
       if (identity.name && user.name !== identity.name) {
         user.name = identity.name;
         changed = true;
@@ -108,13 +113,11 @@ export class PaperStore {
   }
 
   nextOrderId() {
-    const id = `ORD-${this.data.nextOrderId++}`;
-    return id;
+    return `ORD-${this.data.nextOrderId++}`;
   }
 
   nextTradeId() {
-    const id = `TRD-${this.data.nextTradeId++}`;
-    return id;
+    return `TRD-${this.data.nextTradeId++}`;
   }
 
   resetUser(identity) {

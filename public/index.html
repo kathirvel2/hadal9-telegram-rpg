@@ -6,10 +6,10 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <title>PaperPulse — Crypto Paper Trading</title>
+    <title>PaperPulse — Multi-Asset Paper Trading</title>
     <meta
       name="description"
-      content="Practice trading 16 live crypto pairs with zero real-money risk inside Telegram."
+      content="Practice trading Crypto, US Stocks, India NSE, Gold, Oil, and Forex with zero real-money risk inside Telegram."
     />
     <meta name="theme-color" content="#0b0e11" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -56,14 +56,21 @@
           </div>
         </div>
 
-        <button id="headerEquityBtn" class="equity-chip" type="button" title="Open Portfolio">
-          <span class="equity-chip-label">Equity</span>
-          <span id="headerEquity" class="mono equity-chip-val">$10,000.00</span>
-        </button>
+        <div class="topbar-right">
+          <button id="fullscreenBtn" class="icon-btn" type="button" title="Toggle Fullscreen" aria-label="Toggle Fullscreen">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
+          </button>
+          <button id="headerEquityBtn" class="equity-chip" type="button" title="Open Portfolio">
+            <span class="equity-chip-label">Equity</span>
+            <span id="headerEquity" class="mono equity-chip-val">$10,000.00</span>
+          </button>
+        </div>
       </header>
 
       <div id="previewBanner" class="preview-banner hidden">
-        Browser preview mode — trades are saved in your sandbox account. Open inside Telegram to link your profile.
+        Browser preview mode — trades save in your local sandbox. Open inside Telegram to link your profile.
       </div>
 
       <main class="main-scroll">
@@ -80,31 +87,42 @@
             </div>
           </div>
 
-          <div class="search-bar">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="11" cy="11" r="7"></circle>
-              <path d="M20 20L16.2 16.2" stroke-linecap="round"></path>
-            </svg>
-            <input
-              id="marketSearch"
-              type="search"
-              placeholder="Search coin (BTC, SOL, PEPE…)"
-              autocomplete="off"
-              spellcheck="false"
-            />
+          <div class="asset-tabs" id="assetClassTabs" role="tablist" aria-label="Asset classes">
+            <button type="button" class="asset-tab active" data-class="All">All (39)</button>
+            <button type="button" class="asset-tab" data-class="Saved">★ Saved</button>
+            <button type="button" class="asset-tab" data-class="Crypto">Crypto</button>
+            <button type="button" class="asset-tab" data-class="US Stocks">US Stocks</button>
+            <button type="button" class="asset-tab" data-class="India">India</button>
+            <button type="button" class="asset-tab" data-class="Metals & FX">Metals &amp; FX</button>
           </div>
 
-          <div class="chip-row" id="categoryChips" role="tablist" aria-label="Market categories">
-            <button type="button" class="chip active" data-cat="All">All</button>
-            <button type="button" class="chip" data-cat="Top">Top</button>
-            <button type="button" class="chip" data-cat="Layer 1">Layer 1</button>
-            <button type="button" class="chip" data-cat="DeFi">DeFi</button>
-            <button type="button" class="chip" data-cat="Meme">Meme</button>
+          <div class="search-sort-row">
+            <div class="search-bar">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="7"></circle>
+                <path d="M20 20L16.2 16.2" stroke-linecap="round"></path>
+              </svg>
+              <input
+                id="marketSearch"
+                type="search"
+                placeholder="Search BTC, NVDA, RELIANCE, GOLD…"
+                autocomplete="off"
+                spellcheck="false"
+              />
+            </div>
+            <select id="marketSort" class="sort-select" aria-label="Sort markets">
+              <option value="default">Featured</option>
+              <option value="gainers">Top Gainers</option>
+              <option value="losers">Top Losers</option>
+              <option value="price">Price High</option>
+            </select>
           </div>
+
+          <div id="fxHintRow" class="fx-hint hidden"></div>
 
           <div class="table-head">
-            <span>Pair</span>
-            <span class="center">24h</span>
+            <span>Asset</span>
+            <span class="center">Trend</span>
             <span class="right">Price / Chg</span>
           </div>
 
@@ -119,27 +137,32 @@
               <span class="pair-names">
                 <span class="pair-symbol-row">
                   <strong id="tradeSymbol">BTC/USDT</strong>
+                  <span id="tradeAssetTag" class="tiny-tag">24/7</span>
                   <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4">
                     <path d="M6 9l6 6 6-6" stroke-linecap="round" stroke-linejoin="round"></path>
                   </svg>
                 </span>
-                <span id="tradeCoinName" class="pair-sub">Bitcoin · Spot Paper</span>
+                <span id="tradeCoinName" class="pair-sub">Bitcoin · Crypto</span>
               </span>
             </button>
 
-            <div class="pair-price-box">
-              <div id="tradePrice" class="mono pair-price">$—</div>
-              <div id="tradeChange" class="mono pair-change muted">0.00%</div>
+            <div class="pair-right-group">
+              <button id="favPairBtn" class="star-btn" type="button" aria-label="Toggle favorite">☆</button>
+              <div class="pair-price-box">
+                <div id="tradePrice" class="mono pair-price">$—</div>
+                <div id="tradeNativePrice" class="mono native-sub hidden"></div>
+                <div id="tradeChange" class="mono pair-change muted">0.00%</div>
+              </div>
             </div>
           </div>
 
           <div class="stats-bar">
             <div class="stat-cell">
-              <span class="micro-label">24h High</span>
+              <span class="micro-label">High</span>
               <span id="tradeHigh" class="mono stat-val">—</span>
             </div>
             <div class="stat-cell">
-              <span class="micro-label">24h Low</span>
+              <span class="micro-label">Low</span>
               <span id="tradeLow" class="mono stat-val">—</span>
             </div>
             <div class="stat-cell">
@@ -158,6 +181,7 @@
               <button type="button" class="tf-btn" data-tf="1d">1d</button>
               <span id="chartSourceTag" class="chart-source">LIVE</span>
             </div>
+            <div id="ohlcLegend" class="ohlc-legend mono"></div>
             <div id="chartContainer" class="chart-container"></div>
           </div>
 
@@ -179,7 +203,7 @@
             </div>
 
             <div id="limitPriceGroup" class="field-group hidden">
-              <label for="limitPriceInput">Limit Price (USDT)</label>
+              <label for="limitPriceInput">Limit Price (USD)</label>
               <div class="input-wrap">
                 <input id="limitPriceInput" type="number" step="any" min="0" inputmode="decimal" placeholder="0.00" />
                 <button id="useLastPriceBtn" type="button" class="inline-action">Last</button>
@@ -204,23 +228,57 @@
               <button type="button" class="pct-btn" data-pct="1">MAX</button>
             </div>
 
+            <!-- FIXED: Stacked full-width rows for Take Profit & Stop Loss -->
             <details id="tpslDetails" class="tpsl-box">
-              <summary>Take Profit / Stop Loss (Optional)</summary>
-              <div class="tpsl-grid">
-                <div class="field-group compact">
-                  <label for="tpInput">Take Profit</label>
-                  <div class="input-wrap">
-                    <input id="tpInput" type="number" step="any" min="0" inputmode="decimal" placeholder="Price" />
+              <summary>
+                <span>Take Profit / Stop Loss <span class="muted">(Optional)</span></span>
+                <span id="rrBadge" class="rr-badge hidden">R:R —</span>
+              </summary>
+              <div class="tpsl-stack">
+                <div class="tpsl-row">
+                  <div class="label-row">
+                    <label for="tpInput" class="pos">Take Profit (USD)</label>
+                    <span id="tpEstText" class="mono est-qty muted"></span>
+                  </div>
+                  <div class="input-wrap tpsl-input-wrap tp">
+                    <input id="tpInput" type="number" step="any" min="0" inputmode="decimal" placeholder="Target exit price" />
+                    <button type="button" class="inline-action" data-clear="tpInput">Clear</button>
+                  </div>
+                  <div class="preset-row">
+                    <button type="button" class="preset-btn tp" data-tp-pct="0.03">+3%</button>
+                    <button type="button" class="preset-btn tp" data-tp-pct="0.05">+5%</button>
+                    <button type="button" class="preset-btn tp" data-tp-pct="0.10">+10%</button>
+                    <button type="button" class="preset-btn tp" data-tp-pct="0.20">+20%</button>
                   </div>
                 </div>
-                <div class="field-group compact">
-                  <label for="slInput">Stop Loss</label>
-                  <div class="input-wrap">
-                    <input id="slInput" type="number" step="any" min="0" inputmode="decimal" placeholder="Price" />
+
+                <div class="tpsl-row">
+                  <div class="label-row">
+                    <label for="slInput" class="neg">Stop Loss (USD)</label>
+                    <span id="slEstText" class="mono est-qty muted"></span>
+                  </div>
+                  <div class="input-wrap tpsl-input-wrap sl">
+                    <input id="slInput" type="number" step="any" min="0" inputmode="decimal" placeholder="Max risk exit price" />
+                    <button type="button" class="inline-action" data-clear="slInput">Clear</button>
+                  </div>
+                  <div class="preset-row">
+                    <button type="button" class="preset-btn sl" data-sl-pct="0.02">-2%</button>
+                    <button type="button" class="preset-btn sl" data-sl-pct="0.05">-5%</button>
+                    <button type="button" class="preset-btn sl" data-sl-pct="0.10">-10%</button>
+                    <button type="button" class="preset-btn sl" data-sl-pct="0.15">-15%</button>
                   </div>
                 </div>
               </div>
             </details>
+
+            <div class="journal-tags" id="journalTags">
+              <span class="micro-label">Tag:</span>
+              <button type="button" class="tag-chip" data-tag="Breakout">Breakout</button>
+              <button type="button" class="tag-chip" data-tag="Dip Buy">Dip Buy</button>
+              <button type="button" class="tag-chip" data-tag="Swing">Swing</button>
+              <button type="button" class="tag-chip" data-tag="Scalp">Scalp</button>
+              <button type="button" class="tag-chip" data-tag="News">News</button>
+            </div>
 
             <div class="fee-row">
               <span>Est. Fee (0.05%)</span>
@@ -241,15 +299,18 @@
                 <span class="micro-label">Total Equity</span>
                 <div id="pfEquity" class="mono hero-equity">$10,000.00</div>
               </div>
-              <button id="resetAccountBtn" type="button" class="ghost-btn">Reset $10k</button>
+              <div class="hero-btns">
+                <button id="shareCardBtn" type="button" class="ghost-btn">Share</button>
+                <button id="resetAccountBtn" type="button" class="ghost-btn">Reset</button>
+              </div>
             </div>
 
             <div id="pfPnlLine" class="mono hero-pnl muted">$0.00 (0.00%) all-time</div>
 
-            <div class="alloc-bar" aria-label="Asset allocation">
-              <div id="allocCash" class="alloc-seg cash" style="width: 100%"></div>
-              <div id="allocCrypto" class="alloc-seg crypto" style="width: 0%"></div>
-            </div>
+            <div id="equityChartWrap" class="equity-chart-wrap"></div>
+
+            <div class="alloc-bar" id="allocBar" aria-label="Asset allocation"></div>
+            <div class="alloc-legend" id="allocLegend"></div>
 
             <div class="hero-grid">
               <div class="hero-stat">
@@ -291,7 +352,7 @@
           <div class="ranks-head">
             <div>
               <h2>Leaderboard</h2>
-              <p class="ranks-sub">Top paper traders ranked by live total equity</p>
+              <p class="ranks-sub">Top paper traders across all asset classes</p>
             </div>
             <button id="refreshRanksBtn" type="button" class="ghost-btn">Refresh</button>
           </div>
@@ -338,10 +399,52 @@
     <div id="pairSheet" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-label="Select trading pair">
       <div class="sheet-panel">
         <div class="sheet-head">
-          <h3>Select Pair</h3>
+          <h3>Select Asset</h3>
           <button id="closePairSheetBtn" type="button" class="icon-close" aria-label="Close">&times;</button>
         </div>
+        <div id="pairSheetSearchWrap" class="sheet-search">
+          <input id="pairSheetSearch" type="search" placeholder="Filter 39 assets…" autocomplete="off" />
+        </div>
         <div id="pairSheetList" class="sheet-list"></div>
+      </div>
+    </div>
+
+    <!-- EDIT TP/SL MODAL -->
+    <div id="tpslModal" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-label="Edit Take Profit and Stop Loss">
+      <div class="modal-box">
+        <h3 id="tpslModalTitle">Edit TP / SL</h3>
+        <div class="tpsl-stack">
+          <div class="tpsl-row">
+            <label for="editTpInput" class="pos">Take Profit (USD)</label>
+            <div class="input-wrap tpsl-input-wrap tp">
+              <input id="editTpInput" type="number" step="any" min="0" inputmode="decimal" placeholder="None" />
+            </div>
+          </div>
+          <div class="tpsl-row">
+            <label for="editSlInput" class="neg">Stop Loss (USD)</label>
+            <div class="input-wrap tpsl-input-wrap sl">
+              <input id="editSlInput" type="number" step="any" min="0" inputmode="decimal" placeholder="None" />
+            </div>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button id="tpslCancelBtn" type="button" class="ghost-btn">Cancel</button>
+          <button id="tpslSaveBtn" type="button" class="submit-btn buy compact-btn">Save</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SHARE PNL CARD MODAL -->
+    <div id="shareModal" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-label="Share PnL Card">
+      <div class="modal-box share-modal-box">
+        <div class="item-head">
+          <h3>Performance Card</h3>
+          <button id="shareCloseBtn" type="button" class="icon-close" aria-label="Close">&times;</button>
+        </div>
+        <canvas id="shareCanvas" class="share-canvas"></canvas>
+        <div class="modal-actions">
+          <button id="shareDownloadBtn" type="button" class="submit-btn buy compact-btn">Download PNG</button>
+        </div>
       </div>
     </div>
 

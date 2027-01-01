@@ -21,7 +21,7 @@ export class TradingService {
   constructor(store, market, notifier = null) {
     this.store = store;
     this.market = market;
-    this.notifier = notifier; // optional async (telegramId, message) => void
+    this.notifier = notifier;
   }
 
   setNotifier(fn) {
@@ -33,10 +33,23 @@ export class TradingService {
     return this.buildPortfolioView(user);
   }
 
+  _recordEquitySnapshot(user, totalEquity) {
+    if (!Array.isArray(user.equityCurve)) user.equityCurve = [];
+    const now = Date.now();
+    const last = user.equityCurve[user.equityCurve.length - 1];
+    if (!last || now - last.at > 60000 || Math.abs(last.equity - totalEquity) > 0.5) {
+      user.equityCurve.push({ at: now, equity: roundUsd(totalEquity) });
+      if (user.equityCurve.length > 60) {
+        user.equityCurve.splice(0, user.equityCurve.length - 60);
+      }
+    }
+  }
+
   buildPortfolioView(user) {
     let holdingsValue = 0;
     let unrealizedPnl = 0;
     const positions = [];
+    const byAssetClass = {};
 
     for (const pos of Object.values(user.positions || {})) {
       if (!pos || pos.qty <= EPS) continue;
@@ -46,14 +59,18 @@ export class TradingService {
       const costBasis = pos.qty * pos.avgPrice;
       const pnl = marketValue - costBasis;
       const pnlPct = costBasis > 0 ? (pnl / costBasis) * 100 : 0;
+      const assetClass = ticker?.assetClass || 'Crypto';
 
       holdingsValue += marketValue;
       unrealizedPnl += pnl;
+      byAssetClass[assetClass] = roundUsd((byAssetClass[assetClass] || 0) + marketValue);
 
       positions.push({
         symbol: pos.symbol,
         base: ticker?.base || pos.symbol.replace('USDT', ''),
         name: ticker?.name || pos.symbol,
+        assetClass,
+        badge: ticker?.badge || assetClass.toUpperCase(),
         color: ticker?.color || '#0ecb81',
         decimals: ticker?.decimals ?? 2,
         qty: roundQty(pos.qty),
@@ -101,10 +118,22 @@ export class TradingService {
       tradesCount: Number(user.tradesCount || 0),
       resets: Number(user.resets || 0),
       feeRate: CONFIG.feeRate,
+      byAssetClass,
+      equityCurve: (user.equityCurve || []).slice(-60),
       positions,
       orders: (user.orders || []).slice().reverse(),
       history: (user.history || []).slice(0, 60),
     };
+  }
+
+  _estimateEquity(user) {
+    let holdings = 0;
+    for (const pos of Object.values(user.positions || {})) {
+      if (!pos || pos.qty <= EPS) continue;
+      const p = this.market.getPrice(pos.symbol) || pos.avgPrice;
+      holdings += pos.qty * p;
+    }
+    return user.cash + holdings;
   }
 
   placeOrder(identity, payload) {
@@ -133,6 +162,7 @@ export class TradingService {
     if (tp !== null && (!Number.isFinite(tp) || tp <= 0)) throw new TradeError('Invalid Take Profit price.', 'INVALID_TP');
     if (sl !== null && (!Number.isFinite(sl) || sl <= 0)) throw new TradeError('Invalid Stop Loss price.', 'INVALID_SL');
 
+    const tag = String(payload?.tag || '').trim().slice(0, 20);
     const rawUsd = payload?.usdAmount != null && payload.usdAmount !== '' ? Number(payload.usdAmount) : null;
     const rawQty = payload?.qty != null && payload.qty !== '' ? Number(payload.qty) : null;
 
@@ -153,7 +183,6 @@ export class TradingService {
       const notional = qty * limitPrice;
       if (notional < 1) throw new TradeError('Minimum order value is $1.00.', 'MIN_ORDER');
 
-      // Validate immediate trigger or funds
       if (side === 'BUY') {
         const fee = notional * CONFIG.feeRate;
         const required = notional + fee;
@@ -161,17 +190,17 @@ export class TradingService {
           throw new TradeError(`Insufficient cash. Need $${roundUsd(required).toFixed(2)}.`, 'INSUFFICIENT_FUNDS');
         }
         if (livePrice <= limitPrice) {
-          // Fill immediately at live market price (better or equal)
-          const trade = this._executeFill(user, symbol, 'BUY', qty, livePrice, tp, sl, 'LIMIT_INSTANT');
+          const trade = this._executeFill(user, symbol, 'BUY', qty, livePrice, tp, sl, 'LIMIT_INSTANT', 0, tag);
+          this._recordEquitySnapshot(user, this._estimateEquity(user));
           this.store.scheduleSave();
           return { filled: true, trade, portfolio: this.buildPortfolioView(user) };
         }
-        // Reserve cash for pending buy limit order
         user.cash = Math.max(0, user.cash - required);
         const order = {
           id: this.store.nextOrderId(),
           symbol,
           base: meta.base,
+          assetClass: meta.assetClass,
           side: 'BUY',
           type: 'LIMIT',
           qty,
@@ -179,6 +208,7 @@ export class TradingService {
           reservedUsd: roundUsd(required),
           tp,
           sl,
+          tag,
           createdAt: Date.now(),
         };
         user.orders.push(order);
@@ -196,7 +226,8 @@ export class TradingService {
         }
         qty = Math.min(qty, available);
         if (livePrice >= limitPrice) {
-          const trade = this._executeFill(user, symbol, 'SELL', qty, livePrice, null, null, 'LIMIT_INSTANT');
+          const trade = this._executeFill(user, symbol, 'SELL', qty, livePrice, null, null, 'LIMIT_INSTANT', 0, tag);
+          this._recordEquitySnapshot(user, this._estimateEquity(user));
           this.store.scheduleSave();
           return { filled: true, trade, portfolio: this.buildPortfolioView(user) };
         }
@@ -204,6 +235,7 @@ export class TradingService {
           id: this.store.nextOrderId(),
           symbol,
           base: meta.base,
+          assetClass: meta.assetClass,
           side: 'SELL',
           type: 'LIMIT',
           qty: roundQty(qty),
@@ -211,6 +243,7 @@ export class TradingService {
           reservedUsd: 0,
           tp: null,
           sl: null,
+          tag,
           createdAt: Date.now(),
         };
         user.orders.push(order);
@@ -224,7 +257,6 @@ export class TradingService {
     let qty = rawQty;
     if (qty === null && rawUsd !== null && Number.isFinite(rawUsd) && rawUsd > 0) {
       if (side === 'BUY') {
-        // Account for taker fee when buying by USD total so 100% MAX always succeeds
         const netUsd = Math.min(rawUsd, user.cash) / (1 + CONFIG.feeRate);
         qty = rawUsd >= user.cash - 0.01 ? netUsd / livePrice : rawUsd / livePrice;
       } else {
@@ -239,12 +271,13 @@ export class TradingService {
       throw new TradeError('Minimum order value is $1.00.', 'MIN_ORDER');
     }
 
-    const trade = this._executeFill(user, symbol, side, qty, livePrice, tp, sl, 'MARKET');
+    const trade = this._executeFill(user, symbol, side, qty, livePrice, tp, sl, 'MARKET', 0, tag);
+    this._recordEquitySnapshot(user, this._estimateEquity(user));
     this.store.scheduleSave();
     return { filled: true, trade, portfolio: this.buildPortfolioView(user) };
   }
 
-  _executeFill(user, symbol, side, qty, price, tp = null, sl = null, reason = 'MARKET', reservedAlready = 0) {
+  _executeFill(user, symbol, side, qty, price, tp = null, sl = null, reason = 'MARKET', reservedAlready = 0, tag = '') {
     const meta = MARKET_BY_SYMBOL.get(symbol);
     let safeQty = roundQty(qty);
     let notional = safeQty * price;
@@ -253,7 +286,6 @@ export class TradingService {
 
     if (side === 'BUY') {
       if (reservedAlready > 0) {
-        // Refund any unused cash from the reservation
         const actualCost = notional + fee;
         const refund = reservedAlready - actualCost;
         if (refund > 0) user.cash += refund;
@@ -326,8 +358,10 @@ export class TradingService {
       id: this.store.nextTradeId(),
       symbol,
       base: meta?.base || symbol.replace('USDT', ''),
+      assetClass: meta?.assetClass || 'Crypto',
       side,
       reason,
+      tag: tag || '',
       qty: safeQty,
       price,
       notional: roundUsd(notional),
@@ -346,14 +380,14 @@ export class TradingService {
     const sym = String(symbol || '').toUpperCase();
     const pos = user.positions[sym];
     if (!pos || pos.qty <= EPS) {
-      throw new TradeError('No open position for that pair.', 'NO_POSITION');
+      throw new TradeError('No open position for that asset.', 'NO_POSITION');
     }
     const price = this.market.getPrice(sym);
     if (!price) throw new TradeError('Market price unavailable.', 'PRICE_UNAVAILABLE');
 
-    // Cancel any open sell limit orders for this pair so qty isn't orphaned
     user.orders = user.orders.filter((o) => !(o.symbol === sym && o.side === 'SELL'));
     const trade = this._executeFill(user, sym, 'SELL', pos.qty, price, null, null, 'CLOSE_ALL');
+    this._recordEquitySnapshot(user, this._estimateEquity(user));
     this.store.scheduleSave();
     return { trade, portfolio: this.buildPortfolioView(user) };
   }
@@ -363,7 +397,7 @@ export class TradingService {
     const sym = String(symbol || '').toUpperCase();
     const pos = user.positions[sym];
     if (!pos || pos.qty <= EPS) {
-      throw new TradeError('No open position for that pair.', 'NO_POSITION');
+      throw new TradeError('No open position for that asset.', 'NO_POSITION');
     }
     const cleanTp = tp === null || tp === '' || tp === undefined ? null : Number(tp);
     const cleanSl = sl === null || sl === '' || sl === undefined ? null : Number(sl);
@@ -398,7 +432,7 @@ export class TradingService {
     return this.buildPortfolioView(fresh);
   }
 
-  getLeaderboard(callerId = null, limit = 25) {
+  getLeaderboard(callerId = null, limit = 30) {
     const rows = this.store.getAllUsers().map((user) => {
       const view = this.buildPortfolioView(user);
       return {
@@ -424,15 +458,11 @@ export class TradingService {
     };
   }
 
-  /**
-   * Scans all users for triggered limit orders and TP/SL exits.
-   */
   async processTriggers() {
     const notifications = [];
     let changed = false;
 
     for (const user of this.store.getAllUsers()) {
-      // 1. Check limit orders
       const remainingOrders = [];
       for (const order of user.orders || []) {
         const price = this.market.getPrice(order.symbol);
@@ -458,7 +488,9 @@ export class TradingService {
             order.sl,
             'LIMIT_FILLED',
             order.side === 'BUY' ? order.reservedUsd : 0,
+            order.tag || '',
           );
+          this._recordEquitySnapshot(user, this._estimateEquity(user));
           changed = true;
           if (user.telegramId) {
             notifications.push({
@@ -467,15 +499,12 @@ export class TradingService {
             });
           }
         } catch {
-          if (order.side === 'BUY' && order.reservedUsd > 0) {
-            user.cash += order.reservedUsd;
-          }
+          if (order.side === 'BUY' && order.reservedUsd > 0) user.cash += order.reservedUsd;
           changed = true;
         }
       }
       user.orders = remainingOrders;
 
-      // 2. Check TP / SL on open positions
       for (const pos of Object.values({ ...(user.positions || {}) })) {
         const price = this.market.getPrice(pos.symbol);
         if (!price) continue;
@@ -485,9 +514,9 @@ export class TradingService {
         if (!reason) continue;
 
         try {
-          // Clear pending sell limit orders on the same symbol first
           user.orders = (user.orders || []).filter((o) => !(o.symbol === pos.symbol && o.side === 'SELL'));
           const trade = this._executeFill(user, pos.symbol, 'SELL', pos.qty, price, null, null, reason);
+          this._recordEquitySnapshot(user, this._estimateEquity(user));
           changed = true;
           if (user.telegramId) {
             const label = reason === 'TAKE_PROFIT' ? 'Take Profit Hit' : 'Stop Loss Hit';

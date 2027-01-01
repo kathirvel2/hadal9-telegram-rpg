@@ -8,17 +8,23 @@ A fast, zero-dependency **Telegram Mini App** + **Bot** for practicing crypto sp
 
 ---
 
-## Features (v1)
+## Features (v1.1)
 
-- **16 Crypto Pairs:** BTC, ETH, SOL, BNB, XRP, ADA, DOGE, AVAX, SUI, TON, LINK, UNI, AAVE, PEPE, SHIB, LTC
-- **Resilient Price Feeds:** Automatically tries **Binance → Bybit → CoinGecko**, with a live simulated fallback if outbound APIs are blocked
-- **Interactive Charts:** TradingView `lightweight-charts` candlestick + volume chart (`1m`, `5m`, `15m`, `1h`, `4h`, `1d`) with a native Canvas fallback
-- **Paper Trading Engine:**
-  - Market & Limit Buy/Sell orders
-  - Optional Take Profit (TP) & Stop Loss (SL) auto-execution
-  - Quick sizing chips (`25%`, `50%`, `75%`, `MAX`) and realistic `0.05%` taker fee
-  - Server-side price enforcement (client never dictates fill price)
-  - Verified Telegram `initData` HMAC-SHA256 authentication (with sandboxed browser preview mode)
+- **39 Multi-Asset Instruments:**
+  - **Crypto (16):** BTC, ETH, SOL, BNB, XRP, ADA, DOGE, AVAX, SUI, TON, LINK, UNI, AAVE, PEPE, SHIB, LTC
+  - **US Stocks & ETFs (10):** NVDA, AAPL, TSLA, MSFT, AMZN, META, GOOGL, AMD, SPY, QQQ
+  - **India / NSE (8):** RELIANCE, TCS, INFY, HDFCBANK, TATAMOTORS, ICICIBANK, ITC, NIFTY 50 (settled in USD with live native `₹` display)
+  - **Metals & FX (5):** Gold, Silver, Crude Oil WTI, EUR/USD, USD/INR
+- **Resilient Live Feeds:** **Binance → Bybit → CoinGecko** for Crypto, **Yahoo Finance** for US Stocks / India / Metals & FX, plus smooth simulated fallback
+- **Fullscreen Telegram Mini App:** Auto-calls `requestFullscreen()` (Bot API 8.0+) + `disableVerticalSwipes()`, respects safe-area insets, plus a manual fullscreen toggle
+- **Interactive Charts:** TradingView `lightweight-charts` candlestick + volume (`1m`–`1d`) with live **OHLC crosshair legend**, **Entry/TP/SL price lines**, and native Canvas fallback
+- **Paper Trading Engine & Risk Tools:**
+  - Market & Limit Buy/Sell orders with quick sizing (`25%`, `50%`, `75%`, `MAX`)
+  - Stacked **Take Profit / Stop Loss** rows with preset pills (`+3%`–`+20%` / `-2%`–`-15%`), live `$` gain/risk preview, **Risk:Reward ratio** badge, and inline TP/SL editor on open positions
+  - Optional **Trade Journal tags** (`Breakout`, `Dip Buy`, `Swing`, `Scalp`, `News`)
+  - Favorites watchlist (`★`), sorting (`Gainers`, `Losers`, `Price`), and **Equity Performance Curve**
+  - **Shareable PnL Card** PNG generator
+  - Verified Telegram `initData` HMAC-SHA256 authentication (plus sandboxed browser preview mode)
 - **Portfolio & Leaderboard:** Live equity, cash/crypto allocation bar, realized/unrealized PnL, win rate, open orders, trade history, 1-tap close, account reset, and global trader rankings
 - **Telegram Bot Commands:** `/start`, `/markets`, `/portfolio`, `/ranks`, `/reset` + automatic **Trade** menu button & inline WebApp launcher + TP/SL/limit fill DM alerts
 

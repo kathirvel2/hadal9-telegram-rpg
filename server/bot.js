@@ -86,13 +86,13 @@ export class TelegramBot {
       const p = this.trading.getPortfolio(identity);
       const sign = p.totalPnl >= 0 ? '+' : '';
       const text = [
-        `<b>PaperPulse</b> · Crypto Paper Trading`,
+        `<b>PaperPulse</b> · Multi-Asset Paper Trading`,
         ``,
-        `Practice trading 16 live crypto pairs with zero real money at risk.`,
+        `Practice trading 39 live assets across <b>Crypto, US Stocks, India (NSE), Metals &amp; FX</b> with zero real money at risk.`,
         ``,
         `<b>Equity:</b> ${fmtUsd(p.totalEquity)} (${sign}${p.totalPnlPct.toFixed(2)}%)`,
         `<b>Cash:</b> ${fmtUsd(p.cash)}`,
-        `<b>Feed:</b> ${escapeHtml(this.market.getStatus().source)}`,
+        `<b>Feeds:</b> ${escapeHtml(this.market.getStatus().source)} · ${escapeHtml(this.market.getStatus().tradFiSource)}`,
         ``,
         `Commands: /portfolio · /markets · /ranks · /reset`,
       ].join('\n');
