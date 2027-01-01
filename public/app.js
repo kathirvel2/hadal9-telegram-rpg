@@ -1458,18 +1458,80 @@ function wireEvents() {
     }
   });
 
-  // Share Card modal
+  // Share Card modal (Animated GIF + Static PNG + Send to Telegram Chat)
+  let shareMode = 'gif';
+  let shareGifBlobUrl = null;
+
+  async function loadShareGif() {
+    const img = document.getElementById('shareGifPreview');
+    try {
+      const headers = {};
+      if (initData) headers['x-telegram-init-data'] = initData;
+      else headers['x-demo-client'] = demoClientId;
+      const res = await fetch(`/api/card/portfolio.gif?t=${Date.now()}`, { headers });
+      if (!res.ok) throw new Error('GIF unavailable');
+      const blob = await res.blob();
+      if (shareGifBlobUrl) URL.revokeObjectURL(shareGifBlobUrl);
+      shareGifBlobUrl = URL.createObjectURL(blob);
+      img.src = shareGifBlobUrl;
+    } catch {
+      shareMode = 'png';
+      syncShareModeUi();
+    }
+  }
+
+  function syncShareModeUi() {
+    const isGif = shareMode === 'gif';
+    document.getElementById('shareModeGifBtn').classList.toggle('active', isGif);
+    document.getElementById('shareModePngBtn').classList.toggle('active', !isGif);
+    document.getElementById('shareGifPreview').classList.toggle('hidden', !isGif);
+    document.getElementById('shareCanvas').classList.toggle('hidden', isGif);
+    document.getElementById('shareDownloadBtn').textContent = isGif ? 'Download GIF' : 'Download PNG';
+  }
+
   document.getElementById('shareCardBtn').addEventListener('click', () => {
     haptic('light');
     drawShareCard();
+    shareMode = 'gif';
+    syncShareModeUi();
     document.getElementById('shareModal').classList.remove('hidden');
+    loadShareGif();
+  });
+
+  document.getElementById('shareModeGifBtn').addEventListener('click', () => {
+    shareMode = 'gif';
+    syncShareModeUi();
+  });
+
+  document.getElementById('shareModePngBtn').addEventListener('click', () => {
+    shareMode = 'png';
+    syncShareModeUi();
   });
 
   document.getElementById('shareCloseBtn').addEventListener('click', () => {
     document.getElementById('shareModal').classList.add('hidden');
   });
 
+  document.getElementById('shareSendChatBtn').addEventListener('click', async () => {
+    try {
+      await apiFetch('/api/bot/send-card', { method: 'POST', body: JSON.stringify({ kind: 'portfolio' }) });
+      haptic('success');
+      showToast('Animated card sent to your Telegram chat!', 'ok');
+    } catch (err) {
+      haptic('error');
+      showToast(err.message, 'err');
+    }
+  });
+
   document.getElementById('shareDownloadBtn').addEventListener('click', () => {
+    if (shareMode === 'gif' && shareGifBlobUrl) {
+      const a = document.createElement('a');
+      a.href = shareGifBlobUrl;
+      a.download = `paperpulse-live-${Date.now()}.gif`;
+      a.click();
+      showToast('Animated GIF saved!', 'ok');
+      return;
+    }
     const canvas = document.getElementById('shareCanvas');
     const url = canvas.toDataURL('image/png');
     const a = document.createElement('a');
@@ -1477,6 +1539,31 @@ function wireEvents() {
     a.download = `paperpulse-pnl-${Date.now()}.png`;
     a.click();
     showToast('PnL card saved!', 'ok');
+  });
+
+  // Guide interactive Risk/Reward calculator
+  function updateGuideCalc() {
+    const amt = Math.max(0, Number(document.getElementById('calcAmount')?.value || 0));
+    const tpPct = Math.max(0.01, Number(document.getElementById('calcTpPct')?.value || 0));
+    const slPct = Math.max(0.01, Number(document.getElementById('calcSlPct')?.value || 0));
+    const gain = amt * (tpPct / 100);
+    const risk = amt * (slPct / 100);
+    const gainEl = document.getElementById('calcGainOut');
+    const riskEl = document.getElementById('calcRiskOut');
+    const rrEl = document.getElementById('guideRrOut');
+    if (gainEl) gainEl.textContent = fmtUsd(gain, true);
+    if (riskEl) riskEl.textContent = fmtUsd(-risk);
+    if (rrEl) rrEl.textContent = `R:R ${(tpPct / slPct).toFixed(2)}`;
+  }
+
+  ['calcAmount', 'calcTpPct', 'calcSlPct'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('input', updateGuideCalc);
+  });
+  updateGuideCalc();
+
+  document.getElementById('guideStartTradeBtn')?.addEventListener('click', () => {
+    haptic('light');
+    switchTab('markets');
   });
 
   document.getElementById('resetAccountBtn').addEventListener('click', () => {
@@ -1531,6 +1618,14 @@ function wireEvents() {
 
 async function boot() {
   wireEvents();
+  const params = new URLSearchParams(window.location.search);
+  const startTab = params.get('tab');
+  const startSym = params.get('symbol');
+  if (startSym) state.selectedSymbol = startSym.toUpperCase();
+  if (startTab && ['markets', 'trade', 'portfolio', 'ranks', 'guide'].includes(startTab)) {
+    switchTab(startTab);
+  }
+
   await refreshAll();
   await loadKlines();
 

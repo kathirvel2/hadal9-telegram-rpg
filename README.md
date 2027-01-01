@@ -23,10 +23,14 @@ A fast, zero-dependency **Telegram Mini App** + **Bot** for practicing crypto sp
   - Stacked **Take Profit / Stop Loss** rows with preset pills (`+3%`–`+20%` / `-2%`–`-15%`), live `$` gain/risk preview, **Risk:Reward ratio** badge, and inline TP/SL editor on open positions
   - Optional **Trade Journal tags** (`Breakout`, `Dip Buy`, `Swing`, `Scalp`, `News`)
   - Favorites watchlist (`★`), sorting (`Gainers`, `Losers`, `Price`), and **Equity Performance Curve**
-  - **Shareable PnL Card** PNG generator
+  - **Shareable Animated GIF & PNG Cards** (`Share` button in Portfolio, plus `Send to Chat`)
+  - **Easy Beginner Guide tab** (`Guide` nav tab & `/guide` deep link) with visual diagrams, candlestick anatomy, and interactive Risk:Reward calculator
   - Verified Telegram `initData` HMAC-SHA256 authentication (plus sandboxed browser preview mode)
-- **Portfolio & Leaderboard:** Live equity, cash/crypto allocation bar, realized/unrealized PnL, win rate, open orders, trade history, 1-tap close, account reset, and global trader rankings
-- **Telegram Bot Commands:** `/start`, `/markets`, `/portfolio`, `/ranks`, `/reset` + automatic **Trade** menu button & inline WebApp launcher + TP/SL/limit fill DM alerts
+- **Animated Telegram Bot Cards (Pure-JS GIF89a, zero deps):**
+  - `/start`, `/portfolio`, `/pnl`, `/markets`, `/ranks`, `/reset` send auto-playing animated GIF cards via `sendAnimation` with inline **Refresh Card** buttons
+  - Automatic animated **Take Profit**, **Stop Loss**, and **Limit Fill** GIF DM alerts
+  - `/guide` opens the visual beginner guide
+- **Portfolio & Leaderboard:** Live equity, cash/multi-asset allocation bar, realized/unrealized PnL, win rate, open orders, trade history, 1-tap close, account reset, and global trader rankings
 
 ---
 

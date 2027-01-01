@@ -10,9 +10,9 @@ const market = new MarketService();
 const trading = new TradingService(store, market);
 const bot = createDefaultBot(trading, market);
 
-trading.setNotifier((telegramId, html) => bot.notifyUser(telegramId, html));
+trading.setNotifier((telegramId, html, trade) => bot.notifyUser(telegramId, html, trade));
 
-const server = createAppServer({ market, trading, botToken: CONFIG.botToken });
+const server = createAppServer({ market, trading, bot, botToken: CONFIG.botToken });
 
 // Periodic market refresh + limit order / TP / SL matcher
 const tickerInterval = setInterval(async () => {

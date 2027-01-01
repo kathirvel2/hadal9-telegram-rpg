@@ -1,4 +1,10 @@
 import { CONFIG } from './config.js';
+import {
+  renderPortfolioGif,
+  renderMarketsGif,
+  renderTradeAlertGif,
+  renderRanksGif,
+} from './gif_renderer.js';
 
 function escapeHtml(text) {
   return String(text || '')
@@ -7,9 +13,12 @@ function escapeHtml(text) {
     .replace(/>/g, '&gt;');
 }
 
-function fmtUsd(n) {
+function fmtUsd(n, sign = false) {
   const num = Number(n || 0);
-  return `$${num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const abs = Math.abs(num).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (num < 0) return `-$${abs}`;
+  if (sign && num > 0) return `+$${abs}`;
+  return `$${abs}`;
 }
 
 function fmtPrice(n, decimals = 2) {
@@ -51,16 +60,65 @@ export class TelegramBot {
     return this.call('sendMessage', body);
   }
 
-  async notifyUser(telegramId, html) {
-    if (!this.token || !telegramId) return;
-    await this.sendMessage(telegramId, html, this.openAppKeyboard('View Portfolio')).catch(() => {});
+  /**
+   * Sends an animated GIF89a card via Telegram Bot API sendAnimation using native FormData.
+   * Falls back to plain HTML sendMessage if animation upload fails.
+   */
+  async sendAnimationCard(chatId, gifBuffer, filename, captionHtml, replyMarkup = undefined) {
+    try {
+      const form = new FormData();
+      form.append('chat_id', String(chatId));
+      form.append('caption', captionHtml);
+      form.append('parse_mode', 'HTML');
+      if (replyMarkup) {
+        form.append('reply_markup', JSON.stringify(replyMarkup));
+      }
+      const blob = new Blob([gifBuffer], { type: 'image/gif' });
+      form.append('animation', blob, filename);
+
+      const res = await fetch(`https://api.telegram.org/bot${this.token}/sendAnimation`, {
+        method: 'POST',
+        body: form,
+      });
+      const json = await res.json();
+      if (json.ok) return json;
+      console.warn('[BOT] sendAnimation failed, falling back to text:', json.description || json.error_code);
+    } catch (err) {
+      console.warn('[BOT] sendAnimation error, falling back to text:', err.message);
+    }
+    return this.sendMessage(chatId, captionHtml, replyMarkup);
   }
 
-  openAppKeyboard(label = 'Open PaperPulse') {
-    if (!this.miniAppUrl || !this.miniAppUrl.startsWith('https://')) return undefined;
-    return {
-      inline_keyboard: [[{ text: label, web_app: { url: this.miniAppUrl } }]],
-    };
+  async notifyUser(telegramId, html, trade = null) {
+    if (!this.token || !telegramId) return;
+    const kb = this.cardKeyboard('View Portfolio', 'portfolio', 'refresh_portfolio');
+    if (trade) {
+      try {
+        const gif = renderTradeAlertGif(trade);
+        await this.sendAnimationCard(telegramId, gif, 'paperpulse-alert.gif', html, kb);
+        return;
+      } catch (err) {
+        console.warn('[BOT] Alert GIF render failed:', err.message);
+      }
+    }
+    await this.sendMessage(telegramId, html, kb).catch(() => {});
+  }
+
+  appUrl(tab = '') {
+    if (!this.miniAppUrl || !this.miniAppUrl.startsWith('https://')) return '';
+    return tab ? `${this.miniAppUrl}/?tab=${encodeURIComponent(tab)}` : this.miniAppUrl;
+  }
+
+  cardKeyboard(label = 'Open PaperPulse', tab = '', refreshAction = '') {
+    const rows = [];
+    const url = this.appUrl(tab);
+    if (url) rows.push([{ text: label, web_app: { url } }]);
+    const secondRow = [];
+    if (refreshAction) secondRow.push({ text: '🔄 Refresh Card', callback_data: refreshAction });
+    const guideUrl = this.appUrl('guide');
+    if (guideUrl && tab !== 'guide') secondRow.push({ text: '📘 Guide', web_app: { url: guideUrl } });
+    if (secondRow.length > 0) rows.push(secondRow);
+    return rows.length ? { inline_keyboard: rows } : undefined;
   }
 
   identityFrom(from) {
@@ -73,7 +131,119 @@ export class TelegramBot {
     };
   }
 
+  async sendPortfolioCard(chatId, identity, header = 'Portfolio Snapshot') {
+    await this.market.refreshTickers();
+    const p = this.trading.getPortfolio(identity);
+    const sign = p.totalPnl >= 0 ? '+' : '';
+    const posLines = p.positions.length
+      ? p.positions.slice(0, 5).map((pos) => {
+          const ps = pos.pnl >= 0 ? '+' : '';
+          return `• <b>${escapeHtml(pos.base)}</b>: ${pos.qty} (${fmtUsd(pos.marketValue)} · ${ps}${pos.pnlPct.toFixed(2)}%)`;
+        })
+      : ['• No open positions yet.'];
+    const caption = [
+      `<b>${escapeHtml(header)}</b> · ${escapeHtml(p.user.name)}`,
+      `Equity: <b>${fmtUsd(p.totalEquity)}</b> (${sign}${p.totalPnlPct.toFixed(2)}%)`,
+      `Cash: ${fmtUsd(p.cash)} · Win Rate: ${p.winRate.toFixed(1)}% (${p.wins}W/${p.losses}L)`,
+      ``,
+      ...posLines,
+    ].join('\n');
+
+    const gif = renderPortfolioGif(p, this.market.getStatus());
+    return this.sendAnimationCard(
+      chatId,
+      gif,
+      'paperpulse-portfolio.gif',
+      caption,
+      this.cardKeyboard('Open Portfolio', 'portfolio', 'refresh_portfolio'),
+    );
+  }
+
+  async sendMarketsCard(chatId) {
+    await this.market.refreshTickers();
+    const all = this.market.getMarkets();
+    const preview = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'NVDA', 'RELIANCE.NS', 'XAUUSD']
+      .map((sym) => all.find((m) => m.symbol === sym))
+      .filter(Boolean);
+    const lines = preview.map((m) => {
+      const s = m.change24hPct >= 0 ? '+' : '';
+      return `• <b>${escapeHtml(m.base)}</b> ${fmtPrice(m.price, m.decimals)} (${s}${m.change24hPct.toFixed(2)}%)`;
+    });
+    const status = this.market.getStatus();
+    const caption = [
+      `<b>Live Multi-Asset Markets</b> (${all.length} total)`,
+      `Feeds: ${escapeHtml(status.source)} · ${escapeHtml(status.tradFiSource)}`,
+      ``,
+      ...lines,
+    ].join('\n');
+    const gif = renderMarketsGif(all, status);
+    return this.sendAnimationCard(
+      chatId,
+      gif,
+      'paperpulse-markets.gif',
+      caption,
+      this.cardKeyboard('Trade Now', 'markets', 'refresh_markets'),
+    );
+  }
+
+  async sendRanksCard(chatId, identity) {
+    await this.market.refreshTickers();
+    const board = this.trading.getLeaderboard(identity.id, 10);
+    const lines = board.leaders.length
+      ? board.leaders.slice(0, 6).map((r) => {
+          const s = r.totalPnlPct >= 0 ? '+' : '';
+          return `${r.rank}. <b>${escapeHtml(r.name)}</b> — ${fmtUsd(r.totalEquity)} (${s}${r.totalPnlPct.toFixed(2)}%)`;
+        })
+      : ['No traders yet. Open the app to claim #1!'];
+    const caption = [`<b>PaperPulse Leaderboard</b>`, ``, ...lines].join('\n');
+    const gif = renderRanksGif(board);
+    return this.sendAnimationCard(
+      chatId,
+      gif,
+      'paperpulse-ranks.gif',
+      caption,
+      this.cardKeyboard('View Full Ranks', 'ranks', 'refresh_ranks'),
+    );
+  }
+
+  async sendPnlCard(chatId, identity) {
+    await this.market.refreshTickers();
+    const p = this.trading.getPortfolio(identity);
+    const lastClosed = (p.history || []).find((t) => t.pnl !== null && t.pnl !== undefined);
+    if (lastClosed) {
+      const sign = lastClosed.pnl >= 0 ? '+' : '';
+      const caption = [
+        `<b>Latest Closed Trade</b> · ${escapeHtml(p.user.name)}`,
+        `<b>${escapeHtml(lastClosed.base)}</b> · PnL: <b>${sign}${fmtUsd(lastClosed.pnl)}</b>`,
+        `Realized Total: ${fmtUsd(p.realizedPnl, true)} · Win Rate: ${p.winRate.toFixed(1)}%`,
+      ].join('\n');
+      const gif = renderTradeAlertGif(lastClosed, lastClosed.pnl >= 0 ? 'PROFIT SNAPSHOT' : 'LOSS SNAPSHOT');
+      return this.sendAnimationCard(
+        chatId,
+        gif,
+        'paperpulse-pnl.gif',
+        caption,
+        this.cardKeyboard('Open Trade History', 'portfolio', 'refresh_pnl'),
+      );
+    }
+    return this.sendPortfolioCard(chatId, identity, 'Live PnL Snapshot');
+  }
+
   async handleUpdate(update) {
+    if (update.callback_query) {
+      const cb = update.callback_query;
+      const chatId = cb.message?.chat?.id;
+      const action = cb.data || '';
+      const identity = this.identityFrom(cb.from);
+      await this.call('answerCallbackQuery', { callback_query_id: cb.id, text: 'Generating fresh card…' }).catch(() => {});
+      if (!chatId) return;
+      if (action === 'refresh_portfolio') await this.sendPortfolioCard(chatId, identity);
+      else if (action === 'refresh_markets') await this.sendMarketsCard(chatId);
+      else if (action === 'refresh_ranks') await this.sendRanksCard(chatId, identity);
+      else if (action === 'refresh_pnl') await this.sendPnlCard(chatId, identity);
+      return;
+    }
+
     const msg = update.message;
     if (!msg || !msg.text || !msg.from) return;
 
@@ -83,81 +253,73 @@ export class TelegramBot {
     const identity = this.identityFrom(msg.from);
 
     if (cmd === '/start' || cmd === '/trade' || cmd === '/app') {
+      await this.market.refreshTickers();
       const p = this.trading.getPortfolio(identity);
       const sign = p.totalPnl >= 0 ? '+' : '';
-      const text = [
+      const caption = [
         `<b>PaperPulse</b> · Multi-Asset Paper Trading`,
         ``,
-        `Practice trading 39 live assets across <b>Crypto, US Stocks, India (NSE), Metals &amp; FX</b> with zero real money at risk.`,
+        `Trade <b>39 live assets</b> — Crypto, US Stocks, India (NSE), Gold, Oil &amp; FX — with virtual cash.`,
+        `Equity: <b>${fmtUsd(p.totalEquity)}</b> (${sign}${p.totalPnlPct.toFixed(2)}%)`,
         ``,
-        `<b>Equity:</b> ${fmtUsd(p.totalEquity)} (${sign}${p.totalPnlPct.toFixed(2)}%)`,
-        `<b>Cash:</b> ${fmtUsd(p.cash)}`,
-        `<b>Feeds:</b> ${escapeHtml(this.market.getStatus().source)} · ${escapeHtml(this.market.getStatus().tradFiSource)}`,
-        ``,
-        `Commands: /portfolio · /markets · /ranks · /reset`,
+        `Cards: /portfolio · /pnl · /markets · /ranks · /guide`,
       ].join('\n');
-      await this.sendMessage(chatId, text, this.openAppKeyboard('Open Trading Terminal'));
+      const gif = renderPortfolioGif(p, this.market.getStatus());
+      await this.sendAnimationCard(
+        chatId,
+        gif,
+        'paperpulse-welcome.gif',
+        caption,
+        this.cardKeyboard('Open Trading Terminal', '', 'refresh_portfolio'),
+      );
       return;
     }
 
     if (cmd === '/markets') {
-      const top = this.market.getMarkets().slice(0, 8);
-      const lines = top.map((m) => {
-        const sign = m.change24hPct >= 0 ? '+' : '';
-        return `<b>${m.base}</b>  ${fmtPrice(m.price, m.decimals)}  (${sign}${m.change24hPct.toFixed(2)}%)`;
-      });
-      const text = [
-        `<b>Live Markets</b> (${this.market.getStatus().source})`,
-        ``,
-        ...lines,
-      ].join('\n');
-      await this.sendMessage(chatId, text, this.openAppKeyboard('Trade Now'));
+      await this.sendMarketsCard(chatId);
       return;
     }
 
     if (cmd === '/portfolio') {
-      const p = this.trading.getPortfolio(identity);
-      const sign = p.totalPnl >= 0 ? '+' : '';
-      const posLines = p.positions.length
-        ? p.positions.slice(0, 8).map((pos) => {
-            const ps = pos.pnl >= 0 ? '+' : '';
-            return `• <b>${pos.base}</b>: ${pos.qty} (${fmtUsd(pos.marketValue)} · ${ps}${pos.pnlPct.toFixed(2)}%)`;
-          })
-        : ['• No open positions yet.'];
-      const text = [
-        `<b>${escapeHtml(p.user.name)}'s Portfolio</b>`,
-        ``,
-        `Total Equity: <b>${fmtUsd(p.totalEquity)}</b>`,
-        `Cash: ${fmtUsd(p.cash)} · Holdings: ${fmtUsd(p.holdingsValue)}`,
-        `Total PnL: <b>${sign}${fmtUsd(p.totalPnl)}</b> (${sign}${p.totalPnlPct.toFixed(2)}%)`,
-        `Win Rate: ${p.winRate}% (${p.wins}W / ${p.losses}L)`,
-        ``,
-        `<b>Open Positions</b>`,
-        ...posLines,
-      ].join('\n');
-      await this.sendMessage(chatId, text, this.openAppKeyboard('Open Portfolio'));
+      await this.sendPortfolioCard(chatId, identity);
+      return;
+    }
+
+    if (cmd === '/pnl') {
+      await this.sendPnlCard(chatId, identity);
       return;
     }
 
     if (cmd === '/ranks' || cmd === '/leaderboard') {
-      const board = this.trading.getLeaderboard(identity.id, 10);
-      const lines = board.leaders.length
-        ? board.leaders.map((r) => {
-            const s = r.totalPnlPct >= 0 ? '+' : '';
-            return `${r.rank}. <b>${escapeHtml(r.name)}</b> — ${fmtUsd(r.totalEquity)} (${s}${r.totalPnlPct.toFixed(2)}%)`;
-          })
-        : ['No traders yet. Open the app to claim #1!'];
-      const text = [`<b>PaperPulse Leaderboard</b>`, ``, ...lines].join('\n');
-      await this.sendMessage(chatId, text, this.openAppKeyboard('View Full Ranks'));
+      await this.sendRanksCard(chatId, identity);
+      return;
+    }
+
+    if (cmd === '/guide' || cmd === '/help') {
+      const text = [
+        `<b>PaperPulse Quick Guide</b>`,
+        ``,
+        `1. Start with <b>$10,000</b> virtual cash — zero real money at risk.`,
+        `2. Pick any asset across <b>Crypto (24/7)</b>, <b>US Stocks</b>, <b>India NSE</b>, or <b>Metals &amp; FX</b>.`,
+        `3. Use <b>Market</b> for instant execution or <b>Limit</b> to buy/sell at your target price.`,
+        `4. Add <b>Take Profit (TP)</b> &amp; <b>Stop Loss (SL)</b> — I'll send you an animated GIF alert when hit!`,
+        ``,
+        `<b>Animated Chat Cards:</b>`,
+        `/portfolio · /pnl · /markets · /ranks · /reset`,
+      ].join('\n');
+      await this.sendMessage(chatId, text, this.cardKeyboard('Open Full Visual Guide', 'guide'));
       return;
     }
 
     if (cmd === '/reset') {
       const p = this.trading.resetAccount(identity);
-      await this.sendMessage(
+      const gif = renderPortfolioGif(p, this.market.getStatus());
+      await this.sendAnimationCard(
         chatId,
+        gif,
+        'paperpulse-reset.gif',
         `Account reset to <b>${fmtUsd(p.startingBalance)}</b> virtual cash. Fresh start!`,
-        this.openAppKeyboard('Start Trading'),
+        this.cardKeyboard('Start Trading', 'markets'),
       );
       return;
     }
@@ -177,15 +339,16 @@ export class TelegramBot {
       }
       console.log(`[BOT] Connected as @${me.result.username}`);
 
-      // Clear any leftover webhook from the old HADAL-9 project so long-polling works cleanly
       await this.call('deleteWebhook', { drop_pending_updates: false }).catch(() => {});
 
       await this.call('setMyCommands', {
         commands: [
-          { command: 'start', description: 'Open PaperPulse paper trading Mini App' },
-          { command: 'markets', description: 'Check top live crypto prices' },
-          { command: 'portfolio', description: 'View balance & open positions' },
-          { command: 'ranks', description: 'Show global paper trading leaderboard' },
+          { command: 'start', description: 'Open PaperPulse & live welcome card' },
+          { command: 'portfolio', description: 'Animated portfolio & equity card' },
+          { command: 'pnl', description: 'Animated profit/loss snapshot card' },
+          { command: 'markets', description: 'Animated multi-asset live markets card' },
+          { command: 'ranks', description: 'Animated leaderboard card' },
+          { command: 'guide', description: 'Easy beginner guide to paper trading' },
           { command: 'reset', description: 'Reset virtual balance to $10,000' },
         ],
       }).catch(() => {});
@@ -215,7 +378,7 @@ export class TelegramBot {
           {
             offset: this.offset,
             timeout: 25,
-            allowed_updates: ['message'],
+            allowed_updates: ['message', 'callback_query'],
           },
           this.abortController.signal,
         );
@@ -230,7 +393,7 @@ export class TelegramBot {
           console.warn('[BOT] getUpdates warning:', res.description || res.error_code);
           await new Promise((r) => setTimeout(r, 3000));
         }
-      } catch (err) {
+      } catch {
         if (this.stopping) break;
         await new Promise((r) => setTimeout(r, 2500));
       }

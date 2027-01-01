@@ -495,6 +495,7 @@ export class TradingService {
           if (user.telegramId) {
             notifications.push({
               telegramId: user.telegramId,
+              trade,
               text: `Limit ${trade.side} Filled: <b>${trade.qty} ${trade.base}</b> @ <b>$${trade.price}</b>${trade.pnl !== null ? ` · PnL ${trade.pnl >= 0 ? '+' : ''}$${trade.pnl.toFixed(2)}` : ''}`,
             });
           }
@@ -523,6 +524,7 @@ export class TradingService {
             const sign = (trade.pnl || 0) >= 0 ? '+' : '';
             notifications.push({
               telegramId: user.telegramId,
+              trade,
               text: `<b>${label}</b> · Closed ${trade.qty} ${trade.base} @ <b>$${trade.price}</b>\nPnL: <b>${sign}$${(trade.pnl || 0).toFixed(2)}</b>`,
             });
           }
@@ -535,7 +537,7 @@ export class TradingService {
     if (changed) this.store.scheduleSave();
     if (this.notifier && notifications.length > 0) {
       for (const note of notifications) {
-        this.notifier(note.telegramId, note.text).catch(() => {});
+        this.notifier(note.telegramId, note.text, note.trade).catch(() => {});
       }
     }
     return notifications.length;

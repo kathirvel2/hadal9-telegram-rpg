@@ -9,6 +9,12 @@ import { MarketService } from '../server/market.js';
 import { TradingService, TradeError } from '../server/trading.js';
 import { verifyTelegramInitData } from '../server/auth.js';
 import { createAppServer } from '../server/http.js';
+import {
+  renderPortfolioGif,
+  renderMarketsGif,
+  renderTradeAlertGif,
+  renderRanksGif,
+} from '../server/gif_renderer.js';
 
 function makeTempStore() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'paperpulse-test-'));
@@ -153,7 +159,41 @@ test('HTTP server serves health, markets, portfolio, orders, and rejects bad ini
     assert.equal(pf.ok, true);
     assert.equal(pf.portfolio.cash, 10000);
     assert.equal(pf.portfolio.user.name, 'Tester');
+
+    const gifRes = await fetch(`${base}/api/card/portfolio.gif`, {
+      headers: { 'x-telegram-init-data': signed },
+    });
+    assert.equal(gifRes.status, 200);
+    assert.equal(gifRes.headers.get('content-type'), 'image/gif');
+    const gifBuf = Buffer.from(await gifRes.arrayBuffer());
+    assert.equal(gifBuf.subarray(0, 6).toString('ascii'), 'GIF89a');
+    assert.equal(gifBuf[gifBuf.length - 1], 0x3b);
   } finally {
     await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('pure-JS GIF renderer produces valid animated GIF89a buffers for all 4 card types', () => {
+  const store = makeTempStore();
+  const market = new MarketService();
+  const trading = new TradingService(store, market);
+  const alice = { id: '501', telegramId: 501, name: 'Alice Pro' };
+  trading.placeOrder(alice, { symbol: 'BTCUSDT', side: 'BUY', type: 'MARKET', usdAmount: 2500 });
+  const pf = trading.getPortfolio(alice);
+  const board = trading.getLeaderboard(alice.id, 10);
+
+  const gifs = [
+    ['portfolio', renderPortfolioGif(pf, market.getStatus())],
+    ['markets', renderMarketsGif(market.getMarkets(), market.getStatus())],
+    ['tp_alert', renderTradeAlertGif({ side: 'SELL', base: 'BTC', reason: 'TAKE_PROFIT', qty: 0.02, price: 105000, notional: 2100, pnl: 210 })],
+    ['sl_alert', renderTradeAlertGif({ side: 'SELL', base: 'NVDA', reason: 'STOP_LOSS', qty: 5, price: 120, notional: 600, pnl: -45 })],
+    ['ranks', renderRanksGif(board)],
+  ];
+
+  for (const [name, buf] of gifs) {
+    assert.ok(buf.length > 5000, `${name} gif unexpectedly small: ${buf.length}`);
+    assert.equal(buf.subarray(0, 6).toString('ascii'), 'GIF89a', `${name} missing GIF89a header`);
+    assert.equal(buf[buf.length - 1], 0x3b, `${name} missing GIF trailer`);
+    assert.ok(buf.includes(Buffer.from('NETSCAPE2.0')), `${name} missing infinite loop extension`);
   }
 });

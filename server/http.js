@@ -5,6 +5,12 @@ import { fileURLToPath } from 'node:url';
 import { CONFIG } from './config.js';
 import { resolveCaller } from './auth.js';
 import { TradeError } from './trading.js';
+import {
+  renderPortfolioGif,
+  renderMarketsGif,
+  renderRanksGif,
+  renderTradeAlertGif,
+} from './gif_renderer.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(__dirname, '../public');
@@ -16,6 +22,7 @@ const MIME_TYPES = {
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.gif': 'image/gif',
   '.jpg': 'image/jpeg',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
@@ -31,6 +38,17 @@ function sendJson(res, status, payload) {
     'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS',
   });
   res.end(body);
+}
+
+function sendGif(res, buf, filename) {
+  res.writeHead(200, {
+    'content-type': 'image/gif',
+    'content-length': buf.length,
+    'content-disposition': `inline; filename="${filename}"`,
+    'cache-control': 'no-store',
+    'access-control-allow-origin': '*',
+  });
+  res.end(buf);
 }
 
 function readJsonBody(req, maxBytes = 64 * 1024) {
@@ -70,7 +88,6 @@ function serveStatic(res, reqPath) {
   }
 
   if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
-    // SPA fallback for extension-less routes
     if (!path.extname(safePath)) {
       filePath = path.join(PUBLIC_DIR, 'index.html');
     } else {
@@ -90,7 +107,7 @@ function serveStatic(res, reqPath) {
   fs.createReadStream(filePath).pipe(res);
 }
 
-export function createAppServer({ market, trading, botToken = CONFIG.botToken }) {
+export function createAppServer({ market, trading, bot = null, botToken = CONFIG.botToken }) {
   const startedAt = Date.now();
 
   const server = http.createServer(async (req, res) => {
@@ -145,11 +162,61 @@ export function createAppServer({ market, trading, botToken = CONFIG.botToken })
         return;
       }
 
-      // Protected / trader-scoped endpoints
+      if (pathname === '/api/card/markets.gif' && req.method === 'GET') {
+        await market.refreshTickers();
+        const buf = renderMarketsGif(market.getMarkets(), market.getStatus());
+        sendGif(res, buf, 'paperpulse-markets.gif');
+        return;
+      }
+
       if (pathname.startsWith('/api/')) {
         const caller = resolveCaller(req, botToken);
         if (!caller) {
           sendJson(res, 401, { ok: false, error: 'Invalid Telegram initData signature.' });
+          return;
+        }
+
+        if (pathname === '/api/card/portfolio.gif' && req.method === 'GET') {
+          await market.refreshTickers();
+          const buf = renderPortfolioGif(trading.getPortfolio(caller), market.getStatus());
+          sendGif(res, buf, 'paperpulse-portfolio.gif');
+          return;
+        }
+
+        if (pathname === '/api/card/ranks.gif' && req.method === 'GET') {
+          await market.refreshTickers();
+          const buf = renderRanksGif(trading.getLeaderboard(caller.id, 10));
+          sendGif(res, buf, 'paperpulse-ranks.gif');
+          return;
+        }
+
+        if (pathname === '/api/card/pnl.gif' && req.method === 'GET') {
+          await market.refreshTickers();
+          const pf = trading.getPortfolio(caller);
+          const lastClosed = (pf.history || []).find((t) => t.pnl !== null && t.pnl !== undefined);
+          const buf = lastClosed
+            ? renderTradeAlertGif(lastClosed, lastClosed.pnl >= 0 ? 'PROFIT SNAPSHOT' : 'LOSS SNAPSHOT')
+            : renderPortfolioGif(pf, market.getStatus());
+          sendGif(res, buf, 'paperpulse-pnl.gif');
+          return;
+        }
+
+        if (pathname === '/api/bot/send-card' && req.method === 'POST') {
+          if (!bot || !botToken) {
+            sendJson(res, 400, { ok: false, error: 'Telegram bot is not configured yet.' });
+            return;
+          }
+          if (!caller.telegramId) {
+            sendJson(res, 400, { ok: false, error: 'Open PaperPulse inside Telegram to send cards to your chat.' });
+            return;
+          }
+          const body = await readJsonBody(req);
+          const kind = String(body.kind || 'portfolio').toLowerCase();
+          if (kind === 'markets') await bot.sendMarketsCard(caller.telegramId);
+          else if (kind === 'ranks') await bot.sendRanksCard(caller.telegramId, caller);
+          else if (kind === 'pnl') await bot.sendPnlCard(caller.telegramId, caller);
+          else await bot.sendPortfolioCard(caller.telegramId, caller);
+          sendJson(res, 200, { ok: true, sent: kind });
           return;
         }
 
