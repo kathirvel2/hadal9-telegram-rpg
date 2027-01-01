@@ -1,8 +1,8 @@
 {
-  "name": "hadal9-telegram-rpg",
-  "version": "1.1.0",
+  "name": "paperpulse-telegram-miniapp",
+  "version": "1.0.0",
   "private": true,
-  "description": "HADAL-9: The Sunken Signal — Deep-ocean choice-driven sci-fi RPG Telegram bot (Bot-Hosting.net Node.js ready + Cloudflare Workers compatible)",
+  "description": "PaperPulse — Zero-dependency Telegram Mini App crypto paper trading platform (Bot-Hosting.net ready)",
   "type": "module",
   "main": "index.js",
   "engines": {
@@ -10,10 +10,7 @@
   },
   "scripts": {
     "start": "node index.js",
-    "build": "node scripts/build_dist.mjs",
-    "test": "node --experimental-strip-types --test tests/*.test.ts",
-    "play": "node --experimental-strip-types scripts/play_cli.ts",
-    "poll": "node index.js",
-    "package": "node scripts/build_dist.mjs && rm -f ../hadal9-bothosting.zip && zip -r ../hadal9-bothosting.zip index.js package.json .env.example README.md dist assets -x '*.DS_Store'"
+    "dev": "node --watch index.js",
+    "test": "node --test tests/*.test.js"
   }
 }

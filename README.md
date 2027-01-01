@@ -1,47 +1,69 @@
-# Chronicle — Live Classic Story Bot (Telegram)
+# PaperPulse — Telegram Crypto Paper Trading Mini App
 
-> **Timeless public-domain sci-fi novels, unfolded quietly in real time on Telegram.**
-> Pure living prose. Natural-pace AI draft streaming (`sendMessageDraft`). Colored Reply Keyboard buttons (Bot API 9.4+). Zero artificial images breaking the spell.
+A fast, zero-dependency **Telegram Mini App** + **Bot** for practicing crypto spot trading with virtual cash (`$10,000` starting balance). Built to run out of the box on **Bot-Hosting.net** (Node.js 20+ / 24).
 
----
-
-## Live Story Shelf (Project Gutenberg Classics)
-1. **Twenty Thousand Leagues Under the Seas** *(Jules Verne, 1870 · PG #164 · 44k+ downloads)* — **Chapter 1: "The Shifting Reef" (Live Now — 3 cliffhanger paths!)**
-2. **Frankenstein** *(Mary Shelley, PG #84 · 118k+ downloads)* — *Queued next*
-3. **The War of the Worlds** *(H. G. Wells, PG #36 · 50k+ downloads)* — *Queued next*
-4. **The Time Machine** *(H. G. Wells, PG #35 · 45k+ downloads)* — *Queued next*
-5. **The Invisible Man** *(H. G. Wells, PG #5230 · 30k+ downloads)* — *Queued next*
-6. **Journey to the Centre of the Earth** *(Jules Verne, PG #18857 · 27k+ downloads)* — *Queued next*
-7. **The Island of Doctor Moreau** *(H. G. Wells, PG #159 · 26k+ downloads)* — *Queued next*
+- **Mini App URL:** `https://fgsrkeu86r.apps.bot-hosting.cloud`
+- **Default Port:** `25375` (`PORT` env var)
+- **Runtime:** Pure Node.js ESM — zero external npm packages required
 
 ---
 
-## What Changed for Immersion
-- **Natural Writing Speed (No More Flash-Spam!):**
-  - Streams ~3 words per frame with **`490ms`** cadence, **`920ms`** pauses on `. ! ? … —`, and **`1,300ms`** breathing pauses between paragraphs via **`sendMessageDraft`** (HTML tags always stay balanced!).
-  - Toggle speed anytime with **`/speed`** or the **`Pace`** button (`Natural`, `Slow`, `Fast`).
-  - When **Forum Topic Mode** is off in `@BotFather`, falls back smoothly to paragraph-by-paragraph **`typing…`** pacing.
-- **Pure Living Text (No Images):** Story flow uses pure rich Telegram HTML (`<code>` scene stamps, `<i>` whispers, `<blockquote>` letters & cliffhangers) — no artificial photo breaks. *(Previous HADAL-9 files/assets remain in the repo untouched.)*
-- **Colored Reply Keyboard (Bot API 9.4+):** Instinctive moment-to-moment choices styled with `"primary"` (blue), `"success"` (green), and `"danger"` (red).
+## Features (v1)
+
+- **16 Crypto Pairs:** BTC, ETH, SOL, BNB, XRP, ADA, DOGE, AVAX, SUI, TON, LINK, UNI, AAVE, PEPE, SHIB, LTC
+- **Resilient Price Feeds:** Automatically tries **Binance → Bybit → CoinGecko**, with a live simulated fallback if outbound APIs are blocked
+- **Interactive Charts:** TradingView `lightweight-charts` candlestick + volume chart (`1m`, `5m`, `15m`, `1h`, `4h`, `1d`) with a native Canvas fallback
+- **Paper Trading Engine:**
+  - Market & Limit Buy/Sell orders
+  - Optional Take Profit (TP) & Stop Loss (SL) auto-execution
+  - Quick sizing chips (`25%`, `50%`, `75%`, `MAX`) and realistic `0.05%` taker fee
+  - Server-side price enforcement (client never dictates fill price)
+  - Verified Telegram `initData` HMAC-SHA256 authentication (with sandboxed browser preview mode)
+- **Portfolio & Leaderboard:** Live equity, cash/crypto allocation bar, realized/unrealized PnL, win rate, open orders, trade history, 1-tap close, account reset, and global trader rankings
+- **Telegram Bot Commands:** `/start`, `/markets`, `/portfolio`, `/ranks`, `/reset` + automatic **Trade** menu button & inline WebApp launcher + TP/SL/limit fill DM alerts
 
 ---
 
 ## Deploy on Bot-Hosting.net
-1. Pull latest from **`https://github.com/kathirvel2/hadal9-telegram-rpg`** (or upload **`hadal9-bothosting.zip`** and extract at `/`).
-2. Confirm **Startup**:
+
+1. Pull latest from `https://github.com/kathirvel2/hadal9-telegram-rpg`
+2. **Startup settings:**
    - Runtime: **Node.js 24**
    - Entry file: **`index.js`**
-   - Start command: **Default**
-3. Confirm **Environment**:
-   - `TELEGRAM_BOT_TOKEN` (Secret) = token from `@BotFather`
-4. Click **Start** and send **`/start`**.
-5. *(Recommended for true smooth word-by-word animation: enable **Forum Topic Mode** for your bot in `@BotFather` → Bot Settings → Group Privacy → Forum Topic Mode.)*
+   - Start command: Default (`npm start`)
+3. **Environment variables:**
+   - `TELEGRAM_BOT_TOKEN` (Secret) — same bot token from `@BotFather`
+   - `PORT` — `25375` (already the default; matches your canonical URL proxy)
+   - `MINIAPP_URL` — `https://fgsrkeu86r.apps.bot-hosting.cloud` (already the default)
+4. Click **Start** — the server serves both the Mini App on `:25375` and starts Telegram polling automatically.
+5. Health check: `https://fgsrkeu86r.apps.bot-hosting.cloud/health`
 
 ---
 
-## Local Commands
+## Local Development
+
 ```bash
-npm test      # Verify all story links, HTML balancer, natural streamer & keyboard flow
-npm run build # Rebuild plain JS into dist/ (committed for GitHub imports)
-npm run package # Build fresh ../hadal9-bothosting.zip
+cp .env.example .env   # optional — works in browser preview mode even without a token
+npm start              # starts server on http://localhost:25375
+npm test               # runs trading, auth, and HTTP API tests
+```
+
+## Project Layout
+
+```text
+index.js             # Entry point (HTTP server + polling bot + order matcher loop)
+server/
+  config.js          # .env loader, config defaults, 16 crypto pairs
+  auth.js            # Telegram initData HMAC-SHA256 verifier + preview resolver
+  store.js           # Atomic JSON persistence (./data/paperpulse_state.json)
+  market.js          # Binance / Bybit / CoinGecko / simulated ticker & klines feed
+  trading.js         # Order execution, limit & TP/SL matcher, PnL, leaderboard
+  bot.js             # Telegram long-polling bot & WebApp menu button setup
+  http.js            # Static file server + /api/* endpoints + /health
+public/
+  index.html         # Mobile-first Telegram Mini App shell
+  styles.css         # Dark financial terminal design system
+  app.js             # Charts, trade ticket, portfolio, leaderboard, haptics
+tests/
+  trading.test.js    # Unit & API integration tests
 ```
