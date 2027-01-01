@@ -1,260 +1,352 @@
-/* Pure zero-dependency GIF89a animated card renderer for PaperPulse */
+/* Studio-quality pure-JS 800×450 256-color anti-aliased GIF89a card renderer
+ * Uses pre-baked Inter + JetBrains Mono TrueType alpha masks (zero runtime deps). */
+import { drawAtlasText, measureAtlasText } from './font_atlas.js';
 
-// Fixed 32-color dark financial terminal palette (RGB)
-const PALETTE = [
-  [11, 14, 17],    // 0  bg deep
-  [16, 21, 27],    // 1  panel base
-  [20, 26, 34],    // 2  panel elevated
-  [28, 36, 47],    // 3  surface hover / track
-  [38, 49, 64],    // 4  border
-  [54, 68, 86],    // 5  border strong
-  [93, 106, 123],  // 6  text muted
-  [139, 152, 168], // 7  text dim
-  [203, 213, 225], // 8  text soft white
-  [241, 245, 249], // 9  text bright white
-  [14, 203, 129],  // 10 buy emerald
-  [46, 232, 158],  // 11 buy emerald bright
-  [12, 68, 48],    // 12 buy soft bg
-  [10, 42, 32],    // 13 buy deep glow
-  [246, 70, 93],   // 14 sell coral
-  [255, 118, 136], // 15 sell coral bright
-  [84, 24, 34],    // 16 sell soft bg
-  [48, 16, 22],    // 17 sell deep glow
-  [240, 185, 11],  // 18 amber / gold
-  [250, 214, 92],  // 19 gold bright
-  [68, 52, 14],    // 20 gold soft bg
-  [59, 130, 246],  // 21 blue (US Stocks)
-  [14, 165, 233],  // 22 sky (India NSE)
-  [20, 44, 72],    // 23 blue soft bg
-  [78, 99, 122],   // 24 cash slate
-  [180, 195, 214], // 25 silver
-  [205, 127, 50],  // 26 bronze
-  [18, 30, 42],    // 27 header tint
-  [24, 34, 46],    // 28 stripe tint
-  [8, 10, 13],     // 29 shadow
-  [20, 184, 166],  // 30 teal
-  [6, 33, 22],     // 31 dark emerald ink
-];
+const W = 800;
+const H = 450;
 
-const C = {
-  BG: 0, PANEL: 1, CARD: 2, TRACK: 3, BORDER: 4, BORDER2: 5,
-  MUTE: 6, DIM: 7, SOFT: 8, WHITE: 9,
-  GREEN: 10, GREEN_HI: 11, GREEN_BG: 12, GREEN_GLOW: 13,
-  RED: 14, RED_HI: 15, RED_BG: 16, RED_GLOW: 17,
-  GOLD: 18, GOLD_HI: 19, GOLD_BG: 20,
-  BLUE: 21, SKY: 22, BLUE_BG: 23,
-  CASH: 24, SILVER: 25, BRONZE: 26,
-  HEAD: 27, STRIPE: 28, SHADOW: 29, TEAL: 30, DARK_GREEN: 31,
+// Exact RGB design tokens (matching Mini App dark terminal aesthetic)
+const RGB = {
+  bgTop: [12, 16, 22],
+  bgBot: [7, 9, 13],
+  panel: [17, 22, 29],
+  card: [22, 28, 37],
+  cardHi: [28, 36, 48],
+  header: [15, 20, 27],
+  track: [34, 43, 56],
+  border: [39, 49, 63],
+  borderHi: [58, 72, 92],
+  white: [244, 247, 251],
+  soft: [203, 213, 225],
+  dim: [142, 155, 172],
+  mute: [94, 108, 126],
+  green: [14, 203, 129],
+  greenHi: [56, 238, 168],
+  greenBg: [13, 52, 39],
+  greenGlow: [12, 82, 58],
+  red: [246, 70, 93],
+  redHi: [255, 118, 136],
+  redBg: [62, 21, 30],
+  redGlow: [92, 24, 36],
+  gold: [240, 185, 11],
+  goldHi: [252, 217, 104],
+  goldBg: [56, 43, 14],
+  blue: [59, 130, 246],
+  sky: [56, 189, 248],
+  blueBg: [18, 40, 68],
+  cash: [86, 108, 132],
+  silver: [192, 204, 220],
+  bronze: [209, 134, 64],
+  inkDark: [8, 12, 16],
 };
 
-// Compact 5x7 bitmap font (each row is a 5-bit mask, MSB left)
-const FONT_5X7 = {
-  ' ': [0, 0, 0, 0, 0, 0, 0],
-  'A': [14, 17, 17, 31, 17, 17, 17],
-  'B': [30, 17, 17, 30, 17, 17, 30],
-  'C': [14, 17, 16, 16, 16, 17, 14],
-  'D': [28, 18, 17, 17, 17, 18, 28],
-  'E': [31, 16, 16, 30, 16, 16, 31],
-  'F': [31, 16, 16, 30, 16, 16, 16],
-  'G': [14, 17, 16, 23, 17, 17, 15],
-  'H': [17, 17, 17, 31, 17, 17, 17],
-  'I': [14, 4, 4, 4, 4, 4, 14],
-  'J': [7, 2, 2, 2, 2, 18, 12],
-  'K': [17, 18, 20, 24, 20, 18, 17],
-  'L': [16, 16, 16, 16, 16, 16, 31],
-  'M': [17, 27, 21, 21, 17, 17, 17],
-  'N': [17, 25, 21, 19, 17, 17, 17],
-  'O': [14, 17, 17, 17, 17, 17, 14],
-  'P': [30, 17, 17, 30, 16, 16, 16],
-  'Q': [14, 17, 17, 17, 21, 18, 13],
-  'R': [30, 17, 17, 30, 20, 18, 17],
-  'S': [15, 16, 16, 14, 1, 1, 30],
-  'T': [31, 4, 4, 4, 4, 4, 4],
-  'U': [17, 17, 17, 17, 17, 17, 14],
-  'V': [17, 17, 17, 17, 17, 10, 4],
-  'W': [17, 17, 17, 21, 21, 27, 17],
-  'X': [17, 17, 10, 4, 10, 17, 17],
-  'Y': [17, 17, 10, 4, 4, 4, 4],
-  'Z': [31, 1, 2, 4, 8, 16, 31],
-  '0': [14, 17, 19, 21, 25, 17, 14],
-  '1': [4, 12, 4, 4, 4, 4, 14],
-  '2': [14, 17, 1, 6, 8, 16, 31],
-  '3': [30, 1, 1, 14, 1, 1, 30],
-  '4': [2, 6, 10, 18, 31, 2, 2],
-  '5': [31, 16, 30, 1, 1, 17, 14],
-  '6': [6, 8, 16, 30, 17, 17, 14],
-  '7': [31, 1, 2, 4, 8, 8, 8],
-  '8': [14, 17, 17, 14, 17, 17, 14],
-  '9': [14, 17, 17, 15, 1, 2, 12],
-  '$': [4, 15, 20, 14, 5, 30, 4],
-  '%': [25, 25, 2, 4, 8, 19, 19],
-  '+': [0, 4, 4, 31, 4, 4, 0],
-  '-': [0, 0, 0, 31, 0, 0, 0],
-  '.': [0, 0, 0, 0, 0, 12, 12],
-  ',': [0, 0, 0, 0, 4, 4, 8],
-  ':': [0, 12, 12, 0, 12, 12, 0],
-  '/': [1, 2, 2, 4, 8, 8, 16],
-  '(': [2, 4, 8, 8, 8, 4, 2],
-  ')': [8, 4, 2, 2, 2, 4, 8],
-  '!': [4, 4, 4, 4, 4, 0, 4],
-  '#': [10, 31, 10, 10, 31, 10, 0],
-  '|': [4, 4, 4, 4, 4, 4, 4],
-  '*': [0, 21, 14, 31, 14, 21, 0],
-  '>': [8, 4, 2, 1, 2, 4, 8],
-  '<': [2, 4, 8, 16, 8, 4, 2],
-  '&': [12, 18, 20, 8, 21, 18, 13],
-  '=': [0, 0, 31, 0, 31, 0, 0],
-  '_': [0, 0, 0, 0, 0, 0, 31],
-  '@': [14, 17, 23, 21, 23, 16, 14],
-  '[': [14, 8, 8, 8, 8, 8, 14],
-  ']': [14, 2, 2, 2, 2, 2, 14],
-  '\'': [4, 4, 8, 0, 0, 0, 0],
-};
-
-class Canvas {
-  constructor(width, height, bg = C.BG) {
-    this.w = width;
-    this.h = height;
-    this.pixels = new Uint8Array(width * height);
-    if (bg !== 0) this.pixels.fill(bg);
+// ── True-color 24-bit RGB anti-aliased canvas ────────────────────────────────
+class RgbCanvas {
+  constructor(w = W, h = H) {
+    this.w = w;
+    this.h = h;
+    this.rgb = new Uint8Array(w * h * 3);
   }
 
-  setPixel(x, y, color) {
+  fillLinearVGradient(topRgb, botRgb) {
+    const { w, h, rgb } = this;
+    for (let y = 0; y < h; y++) {
+      const t = y / (h - 1);
+      const r = Math.round(topRgb[0] + (botRgb[0] - topRgb[0]) * t);
+      const g = Math.round(topRgb[1] + (botRgb[1] - topRgb[1]) * t);
+      const b = Math.round(topRgb[2] + (botRgb[2] - topRgb[2]) * t);
+      const row = y * w * 3;
+      for (let x = 0; x < w; x++) {
+        const i = row + x * 3;
+        rgb[i] = r;
+        rgb[i + 1] = g;
+        rgb[i + 2] = b;
+      }
+    }
+  }
+
+  blendPixel(x, y, col, alpha) {
+    if (alpha <= 0) return;
     const ix = x | 0;
     const iy = y | 0;
     if (ix < 0 || iy < 0 || ix >= this.w || iy >= this.h) return;
-    this.pixels[iy * this.w + ix] = color;
+    const i = (iy * this.w + ix) * 3;
+    if (alpha >= 1) {
+      this.rgb[i] = col[0];
+      this.rgb[i + 1] = col[1];
+      this.rgb[i + 2] = col[2];
+    } else {
+      const inv = 1 - alpha;
+      this.rgb[i] = Math.round(this.rgb[i] * inv + col[0] * alpha);
+      this.rgb[i + 1] = Math.round(this.rgb[i + 1] * inv + col[1] * alpha);
+      this.rgb[i + 2] = Math.round(this.rgb[i + 2] * inv + col[2] * alpha);
+    }
   }
 
-  fillRect(x, y, w, h, color) {
-    const x0 = Math.max(0, x | 0);
-    const y0 = Math.max(0, y | 0);
-    const x1 = Math.min(this.w, (x + w) | 0);
-    const y1 = Math.min(this.h, (y + h) | 0);
+  radialGlow(cx, cy, radius, col, strength = 0.28) {
+    const x0 = Math.max(0, Math.floor(cx - radius));
+    const y0 = Math.max(0, Math.floor(cy - radius));
+    const x1 = Math.min(this.w - 1, Math.ceil(cx + radius));
+    const y1 = Math.min(this.h - 1, Math.ceil(cy + radius));
+    const rInv = 1 / radius;
+    const { rgb, w } = this;
+    for (let y = y0; y <= y1; y++) {
+      const dy = y - cy;
+      const row = y * w * 3;
+      for (let x = x0; x <= x1; x++) {
+        const dx = x - cx;
+        const d = Math.hypot(dx, dy) * rInv;
+        if (d >= 1) continue;
+        // Smooth cubic falloff
+        const a = strength * (1 - d) * (1 - d) * (1 - d * 0.5);
+        const i = row + x * 3;
+        rgb[i] = Math.min(255, Math.round(rgb[i] + col[0] * a));
+        rgb[i + 1] = Math.min(255, Math.round(rgb[i + 1] + col[1] * a));
+        rgb[i + 2] = Math.min(255, Math.round(rgb[i + 2] + col[2] * a));
+      }
+    }
+  }
+
+  fillRect(x, y, w, h, col, alpha = 1) {
+    const x0 = Math.max(0, Math.floor(x));
+    const y0 = Math.max(0, Math.floor(y));
+    const x1 = Math.min(this.w, Math.ceil(x + w));
+    const y1 = Math.min(this.h, Math.ceil(y + h));
     for (let py = y0; py < y1; py++) {
-      const row = py * this.w;
-      this.pixels.fill(color, row + x0, row + x1);
-    }
-  }
-
-  strokeRect(x, y, w, h, color, t = 1) {
-    this.fillRect(x, y, w, t, color);
-    this.fillRect(x, y + h - t, w, t, color);
-    this.fillRect(x, y, t, h, color);
-    this.fillRect(x + w - t, y, t, h, color);
-  }
-
-  roundRect(x, y, w, h, r, fill, border = null) {
-    const rr = Math.min(r, Math.floor(w / 2), Math.floor(h / 2));
-    // Central bands
-    this.fillRect(x + rr, y, w - rr * 2, h, fill);
-    this.fillRect(x, y + rr, w, h - rr * 2, fill);
-    // Corner fills
-    for (let dy = 0; dy < rr; dy++) {
-      for (let dx = 0; dx < rr; dx++) {
-        const dist = Math.hypot(rr - dx - 0.5, rr - dy - 0.5);
-        if (dist <= rr) {
-          this.setPixel(x + dx, y + dy, fill);
-          this.setPixel(x + w - 1 - dx, y + dy, fill);
-          this.setPixel(x + dx, y + h - 1 - dy, fill);
-          this.setPixel(x + w - 1 - dx, y + h - 1 - dy, fill);
-        }
+      for (let px = x0; px < x1; px++) {
+        this.blendPixel(px, py, col, alpha);
       }
     }
-    if (border !== null) {
-      this.fillRect(x + rr, y, w - rr * 2, 1, border);
-      this.fillRect(x + rr, y + h - 1, w - rr * 2, 1, border);
-      this.fillRect(x, y + rr, 1, h - rr * 2, border);
-      this.fillRect(x + w - 1, y + rr, 1, h - rr * 2, border);
-      for (let dy = 0; dy < rr; dy++) {
-        for (let dx = 0; dx < rr; dx++) {
-          const dist = Math.hypot(rr - dx - 0.5, rr - dy - 0.5);
-          if (dist <= rr && dist >= rr - 1.1) {
-            this.setPixel(x + dx, y + dy, border);
-            this.setPixel(x + w - 1 - dx, y + dy, border);
-            this.setPixel(x + dx, y + h - 1 - dy, border);
-            this.setPixel(x + w - 1 - dx, y + h - 1 - dy, border);
+  }
+
+  /**
+   * Signed-distance anti-aliased rounded rectangle with optional border & glass top highlight.
+   */
+  roundRect(x, y, w, h, r, fillCol, borderCol = null, fillAlpha = 1, borderWidth = 1) {
+    const rr = Math.min(r, w / 2, h / 2);
+    const pad = Math.ceil(borderWidth + 2);
+    const x0 = Math.max(0, Math.floor(x - pad));
+    const y0 = Math.max(0, Math.floor(y - pad));
+    const x1 = Math.min(this.w - 1, Math.ceil(x + w + pad));
+    const y1 = Math.min(this.h - 1, Math.ceil(y + h + pad));
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+    const hx = w / 2 - rr;
+    const hy = h / 2 - rr;
+
+    for (let py = y0; py <= y1; py++) {
+      const qy = Math.abs(py + 0.5 - cy) - hy;
+      for (let px = x0; px <= x1; px++) {
+        const qx = Math.abs(px + 0.5 - cx) - hx;
+        const ox = Math.max(qx, 0);
+        const oy = Math.max(qy, 0);
+        const dist = Math.hypot(ox, oy) + Math.min(Math.max(qx, qy), 0) - rr;
+
+        if (dist < 0.75) {
+          const fillCov = Math.max(0, Math.min(1, 0.5 - dist)) * fillAlpha;
+          if (fillCol && fillCov > 0) {
+            this.blendPixel(px, py, fillCol, fillCov);
+          }
+          if (borderCol) {
+            const bDist = Math.abs(dist + borderWidth * 0.5) - borderWidth * 0.5;
+            const bCov = Math.max(0, Math.min(1, 0.65 - bDist));
+            if (bCov > 0) {
+              this.blendPixel(px, py, borderCol, bCov);
+            }
           }
         }
       }
     }
   }
 
-  fillCircle(cx, cy, r, color) {
-    const r2 = r * r;
-    for (let dy = -r; dy <= r; dy++) {
-      for (let dx = -r; dx <= r; dx++) {
-        if (dx * dx + dy * dy <= r2) this.setPixel(cx + dx, cy + dy, color);
+  fillCircle(cx, cy, r, col, alpha = 1) {
+    const x0 = Math.max(0, Math.floor(cx - r - 2));
+    const y0 = Math.max(0, Math.floor(cy - r - 2));
+    const x1 = Math.min(this.w - 1, Math.ceil(cx + r + 2));
+    const y1 = Math.min(this.h - 1, Math.ceil(cy + r + 2));
+    for (let py = y0; py <= y1; py++) {
+      for (let px = x0; px <= x1; px++) {
+        const d = Math.hypot(px + 0.5 - cx, py + 0.5 - cy) - r;
+        if (d < 0.8) {
+          const a = Math.max(0, Math.min(1, 0.5 - d)) * alpha;
+          this.blendPixel(px, py, col, a);
+        }
       }
     }
   }
 
-  drawLine(x0, y0, x1, y1, color, thickness = 1) {
-    let ix0 = Math.round(x0);
-    let iy0 = Math.round(y0);
-    const ix1 = Math.round(x1);
-    const iy1 = Math.round(y1);
-    const dx = Math.abs(ix1 - ix0);
-    const dy = Math.abs(iy1 - iy0);
-    const sx = ix0 < ix1 ? 1 : -1;
-    const sy = iy0 < iy1 ? 1 : -1;
-    let err = dx - dy;
-    const half = Math.floor(thickness / 2);
+  /**
+   * Smooth anti-aliased capsule line segment (zero jagged stair-stepping).
+   */
+  drawLineAA(x0, y0, x1, y1, col, width = 2.4, alpha = 1) {
+    const half = width / 2;
+    const minX = Math.max(0, Math.floor(Math.min(x0, x1) - half - 2));
+    const maxX = Math.min(this.w - 1, Math.ceil(Math.max(x0, x1) + half + 2));
+    const minY = Math.max(0, Math.floor(Math.min(y0, y1) - half - 2));
+    const maxY = Math.min(this.h - 1, Math.ceil(Math.max(y0, y1) + half + 2));
+    const vx = x1 - x0;
+    const vy = y1 - y0;
+    const lenSq = vx * vx + vy * vy || 1;
 
-    while (true) {
-      if (thickness <= 1) this.setPixel(ix0, iy0, color);
-      else this.fillRect(ix0 - half, iy0 - half, thickness, thickness, color);
-      if (ix0 === ix1 && iy0 === iy1) break;
-      const e2 = 2 * err;
-      if (e2 > -dy) { err -= dy; ix0 += sx; }
-      if (e2 < dx) { err += dx; iy0 += sy; }
+    for (let py = minY; py <= maxY; py++) {
+      for (let px = minX; px <= maxX; px++) {
+        const wx = px + 0.5 - x0;
+        const wy = py + 0.5 - y0;
+        const t = Math.max(0, Math.min(1, (wx * vx + wy * vy) / lenSq));
+        const dx = wx - vx * t;
+        const dy = wy - vy * t;
+        const dist = Math.hypot(dx, dy) - half;
+        if (dist < 0.9) {
+          const a = Math.max(0, Math.min(1, 0.55 - dist)) * alpha;
+          this.blendPixel(px, py, col, a);
+        }
+      }
     }
   }
 
-  measureText(text, scale = 1) {
-    const s = String(text ?? '');
-    if (!s.length) return 0;
-    return s.length * (6 * scale) - scale;
-  }
-
-  drawText(text, x, y, color = C.WHITE, scale = 1, align = 'left') {
-    const str = String(text ?? '').toUpperCase();
-    const totalW = this.measureText(str, scale);
-    let curX = Math.round(x);
-    if (align === 'right') curX = Math.round(x - totalW);
-    else if (align === 'center') curX = Math.round(x - totalW / 2);
-
-    for (let i = 0; i < str.length; i++) {
-      const ch = str[i];
-      const glyph = FONT_5X7[ch] || FONT_5X7[' '];
-      for (let r = 0; r < 7; r++) {
-        const bits = glyph[r];
-        for (let c = 0; c < 5; c++) {
-          if (bits & (1 << (4 - c))) {
-            this.fillRect(curX + c * scale, y + r * scale, scale, scale, color);
+  drawPolylineWithArea(points, lineCol, lineWidth = 2.8, areaBottomY = null, areaAlpha = 0.22) {
+    if (points.length < 2) return;
+    if (areaBottomY !== null) {
+      for (let i = 0; i < points.length - 1; i++) {
+        const p0 = points[i];
+        const p1 = points[i + 1];
+        const xStart = Math.max(0, Math.floor(Math.min(p0[0], p1[0])));
+        const xEnd = Math.min(this.w - 1, Math.ceil(Math.max(p0[0], p1[0])));
+        const dx = p1[0] - p0[0] || 1;
+        for (let px = xStart; px <= xEnd; px++) {
+          const t = Math.max(0, Math.min(1, (px - p0[0]) / dx));
+          const topY = p0[1] + (p1[1] - p0[1]) * t;
+          const span = Math.max(1, areaBottomY - topY);
+          const y0 = Math.max(0, Math.floor(topY));
+          const y1 = Math.min(this.h - 1, Math.ceil(areaBottomY));
+          for (let py = y0; py <= y1; py++) {
+            const frac = 1 - (py - topY) / span;
+            this.blendPixel(px, py, lineCol, areaAlpha * frac * frac);
           }
         }
       }
-      curX += 6 * scale;
     }
+    for (let i = 0; i < points.length - 1; i++) {
+      this.drawLineAA(points[i][0], points[i][1], points[i + 1][0], points[i + 1][1], lineCol, lineWidth);
+    }
+  }
+
+  text(fontName, str, x, y, col = RGB.white, align = 'left') {
+    return drawAtlasText(this.rgb, this.w, this.h, fontName, str, x, y, col, align);
+  }
+
+  measure(fontName, str) {
+    return measureAtlasText(fontName, str);
   }
 }
 
-// ── GIF89a + LZW Encoder ─────────────────────────────────────────────────────
-function writeUint16LE(out, val) {
-  out.push(val & 0xff, (val >> 8) & 0xff);
+// ── Fast 256-color palette quantizer (median cut + pinned UI accents) ────────
+function buildPaletteFromFrame(rgb, maxColors = 256) {
+  const pinned = [
+    RGB.bgTop, RGB.bgBot, RGB.panel, RGB.card, RGB.cardHi,
+    RGB.border, RGB.borderHi, RGB.white, RGB.soft, RGB.dim, RGB.mute,
+    RGB.green, RGB.greenHi, RGB.red, RGB.redHi, RGB.gold, RGB.goldHi,
+    RGB.blue, RGB.sky, RGB.cash, RGB.silver, RGB.bronze,
+  ];
+  // Collect sampled pixels (stride 4 pixels = 12 bytes) into median-cut bucket
+  const samples = [];
+  for (let i = 0; i < rgb.length; i += 12) {
+    samples.push([rgb[i], rgb[i + 1], rgb[i + 2]]);
+  }
+
+  const targetCount = Math.max(16, maxColors - pinned.length);
+  const buckets = [samples];
+
+  while (buckets.length < targetCount) {
+    let splitIdx = -1;
+    let bestRange = -1;
+    let bestCh = 0;
+    for (let i = 0; i < buckets.length; i++) {
+      const b = buckets[i];
+      if (b.length < 4) continue;
+      let rMin = 255, rMax = 0, gMin = 255, gMax = 0, bMin = 255, bMax = 0;
+      for (let j = 0; j < b.length; j += 2) {
+        const p = b[j];
+        if (p[0] < rMin) rMin = p[0];
+        if (p[0] > rMax) rMax = p[0];
+        if (p[1] < gMin) gMin = p[1];
+        if (p[1] > gMax) gMax = p[1];
+        if (p[2] < bMin) bMin = p[2];
+        if (p[2] > bMax) bMax = p[2];
+      }
+      const rr = rMax - rMin, gr = gMax - gMin, br = bMax - bMin;
+      const mx = Math.max(rr, gr, br);
+      if (mx > bestRange) {
+        bestRange = mx;
+        splitIdx = i;
+        bestCh = mx === rr ? 0 : mx === gr ? 1 : 2;
+      }
+    }
+    if (splitIdx === -1 || bestRange <= 3) break;
+    const b = buckets.splice(splitIdx, 1)[0];
+    b.sort((a, c) => a[bestCh] - c[bestCh]);
+    const mid = b.length >> 1;
+    buckets.push(b.slice(0, mid), b.slice(mid));
+  }
+
+  const palette = [...pinned];
+  for (const b of buckets) {
+    if (palette.length >= maxColors) break;
+    if (!b.length) continue;
+    let sr = 0, sg = 0, sb = 0;
+    for (let i = 0; i < b.length; i++) {
+      sr += b[i][0]; sg += b[i][1]; sb += b[i][2];
+    }
+    palette.push([Math.round(sr / b.length), Math.round(sg / b.length), Math.round(sb / b.length)]);
+  }
+  while (palette.length < 256) palette.push([0, 0, 0]);
+  return palette;
 }
 
-function lzwCompress(pixels, minCodeSize = 5) {
-  const clearCode = 1 << minCodeSize;
-  const eoiCode = clearCode + 1;
-  let codeSize = minCodeSize + 1;
-  let nextCode = eoiCode + 1;
-  const maxDict = 4096;
+function quantizeFrame(rgb, palette, lutCache) {
+  const n = W * H;
+  const out = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const r = rgb[i * 3];
+    const g = rgb[i * 3 + 1];
+    const b = rgb[i * 3 + 2];
+    const key = ((r >> 2) << 12) | ((g >> 2) << 6) | (b >> 2);
+    let idx = lutCache[key];
+    if (idx === -1) {
+      let best = 0;
+      let bestDist = Infinity;
+      for (let p = 0; p < 256; p++) {
+        const pal = palette[p];
+        const dr = r - pal[0];
+        const dg = g - pal[1];
+        const db = b - pal[2];
+        // Perceptual RGB weighting (green matters most to human eyes)
+        const d = dr * dr * 2 + dg * dg * 4 + db * db * 3;
+        if (d < bestDist) {
+          bestDist = d;
+          best = p;
+          if (d === 0) break;
+        }
+      }
+      lutCache[key] = best;
+      idx = best;
+    }
+    out[i] = idx;
+  }
+  return out;
+}
 
-  // Fast flat-keyed dictionary using Int32Array reset on clear
-  let dict = new Map();
+// ── GIF89a + LZW Encoder (256 colors, minCodeSize = 8) ───────────────────────
+function writeU16(out, v) {
+  out.push(v & 0xff, (v >> 8) & 0xff);
+}
 
+function lzwCompress8(pixels) {
+  const clearCode = 256;
+  const eoiCode = 257;
+  let codeSize = 9;
+  let nextCode = 258;
+  const map = new Map();
   const bytes = [];
   let bitBuf = 0;
   let bitCount = 0;
@@ -274,19 +366,19 @@ function lzwCompress(pixels, minCodeSize = 5) {
   for (let i = 1; i < pixels.length; i++) {
     const k = pixels[i];
     const key = (prefix << 8) | k;
-    const hit = dict.get(key);
+    const hit = map.get(key);
     if (hit !== undefined) {
       prefix = hit;
     } else {
       emit(prefix);
-      if (nextCode < maxDict) {
-        dict.set(key, nextCode++);
+      if (nextCode < 4096) {
+        map.set(key, nextCode++);
         if (nextCode > (1 << codeSize) && codeSize < 12) codeSize++;
       } else {
         emit(clearCode);
-        dict.clear();
-        codeSize = minCodeSize + 1;
-        nextCode = eoiCode + 1;
+        map.clear();
+        codeSize = 9;
+        nextCode = 258;
       }
       prefix = k;
     }
@@ -295,8 +387,7 @@ function lzwCompress(pixels, minCodeSize = 5) {
   emit(eoiCode);
   if (bitCount > 0) bytes.push(bitBuf & 0xff);
 
-  // Pack into GIF sub-blocks (max 255 bytes each)
-  const packed = [minCodeSize];
+  const packed = [8]; // minCodeSize = 8 for 256 colors
   let idx = 0;
   while (idx < bytes.length) {
     const chunk = Math.min(255, bytes.length - idx);
@@ -304,55 +395,52 @@ function lzwCompress(pixels, minCodeSize = 5) {
     for (let j = 0; j < chunk; j++) packed.push(bytes[idx + j]);
     idx += chunk;
   }
-  packed.push(0); // block terminator
+  packed.push(0);
   return packed;
 }
 
-function encodeAnimatedGif(width, height, frames) {
+function encodeGifFrames(rgbFrames, delaysMs) {
+  // Build optimal 256-color palette from the hero (final) frame
+  const palette = buildPaletteFromFrame(rgbFrames[rgbFrames.length - 1], 256);
+  const lut = new Int16Array(64 * 64 * 64);
+  lut.fill(-1);
+
   const out = [];
-  // Header: GIF89a
+  // Header GIF89a
   out.push(0x47, 0x49, 0x46, 0x38, 0x39, 0x61);
-  // Logical Screen Descriptor
-  writeUint16LE(out, width);
-  writeUint16LE(out, height);
-  out.push(0xf4, 0x00, 0x00); // GCT=1, 32 colors (size=4)
-  // Global Color Table (32 * 3 = 96 bytes)
-  for (let i = 0; i < 32; i++) {
-    const rgb = PALETTE[i] || [0, 0, 0];
-    out.push(rgb[0], rgb[1], rgb[2]);
+  writeU16(out, W);
+  writeU16(out, H);
+  out.push(0xf7, 0x00, 0x00); // GCT=1, 256 colors (size=7)
+  for (let i = 0; i < 256; i++) {
+    out.push(palette[i][0], palette[i][1], palette[i][2]);
   }
-  // NETSCAPE2.0 infinite loop extension
+  // Infinite loop NETSCAPE2.0
   out.push(0x21, 0xff, 0x0b, 0x4e, 0x45, 0x54, 0x53, 0x43, 0x41, 0x50, 0x45, 0x32, 0x2e, 0x30, 0x03, 0x01, 0x00, 0x00, 0x00);
 
-  for (const frame of frames) {
-    const delayCs = Math.max(2, Math.round((frame.delayMs || 90) / 10));
-    // Graphic Control Extension
+  for (let f = 0; f < rgbFrames.length; f++) {
+    const delayCs = Math.max(2, Math.round((delaysMs[f] || 80) / 10));
     out.push(0x21, 0xf9, 0x04, 0x04);
-    writeUint16LE(out, delayCs);
+    writeU16(out, delayCs);
     out.push(0x00, 0x00);
-    // Image Descriptor
     out.push(0x2c);
-    writeUint16LE(out, 0);
-    writeUint16LE(out, 0);
-    writeUint16LE(out, width);
-    writeUint16LE(out, height);
+    writeU16(out, 0);
+    writeU16(out, 0);
+    writeU16(out, W);
+    writeU16(out, H);
     out.push(0x00);
-    // Image Data
-    const compressed = lzwCompress(frame.canvas.pixels, 5);
-    for (let i = 0; i < compressed.length; i++) out.push(compressed[i]);
+
+    const indexed = quantizeFrame(rgbFrames[f], palette, lut);
+    const lzw = lzwCompress8(indexed);
+    for (let i = 0; i < lzw.length; i++) out.push(lzw[i]);
   }
-  out.push(0x3b); // Trailer
+  out.push(0x3b);
   return Buffer.from(out);
 }
 
-// ── Formatting helpers ───────────────────────────────────────────────────────
-function safeLabel(text, maxLen = 16) {
-  return String(text || '')
-    .toUpperCase()
-    .replace(/[^A-Z0-9 $%+\-.,:/()!#*&=_@[\]']/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, maxLen);
+// ── Shared helpers & sleek card shell ────────────────────────────────────────
+function easeOut(t) {
+  const c = Math.max(0, Math.min(1, t));
+  return 1 - (1 - c) ** 3;
 }
 
 function fmtUsd(val, sign = false) {
@@ -363,343 +451,384 @@ function fmtUsd(val, sign = false) {
   return `$${abs}`;
 }
 
-function fmtCompactPrice(val, decimals = 2) {
+function fmtPrice(val, decimals = 2) {
   const n = Number(val || 0);
   if (n < 0.0001) return `$${n.toFixed(6)}`;
   if (n < 1) return `$${n.toFixed(4)}`;
   return `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: Math.min(2, decimals) })}`;
 }
 
-function easeOut(t) {
-  const c = Math.max(0, Math.min(1, t));
-  return 1 - (1 - c) ** 3;
+function clipText(str, maxLen = 22) {
+  const s = String(str || '').trim();
+  return s.length > maxLen ? `${s.slice(0, maxLen - 1)}.` : s;
 }
 
-function drawShell(cv, title, accentColor, frameIdx, totalFrames, badgeText = 'LIVE') {
-  const { w, h } = cv;
-  cv.roundRect(4, 4, w - 8, h - 8, 12, C.PANEL, C.BORDER2);
-  // Top animated accent bar sweep
-  const barW = Math.round((w - 8) * easeOut(Math.min(1, (frameIdx + 1) / Math.max(1, totalFrames * 0.55))));
-  cv.fillRect(10, 4, Math.max(20, barW - 12), 4, accentColor);
+function drawCardBase(cv, subtitle, accent, glowX, glowY, badge, frameIdx, totalFrames) {
+  cv.fillLinearVGradient(RGB.bgTop, RGB.bgBot);
+  cv.radialGlow(glowX, glowY, 270, accent, 0.16);
+  cv.radialGlow(W - 120, 70, 180, RGB.blue, 0.05);
 
-  // Header strip
-  cv.roundRect(14, 14, w - 28, 30, 8, C.HEAD, C.BORDER);
-  // Brand icon pulse
-  const dotCol = frameIdx % 2 === 0 ? C.GREEN_HI : C.GREEN;
-  cv.roundRect(22, 21, 16, 16, 4, C.GREEN_BG, C.GREEN);
-  cv.drawLine(25, 32, 29, 27, C.GREEN_HI, 1);
-  cv.drawLine(29, 27, 32, 30, C.GREEN_HI, 1);
-  cv.drawLine(32, 30, 35, 25, C.GREEN_HI, 1);
+  // Main rounded frame
+  cv.roundRect(14, 14, W - 28, H - 28, 22, RGB.panel, RGB.border, 0.9, 1.4);
 
-  cv.drawText('PAPERPULSE', 45, 25, C.WHITE, 1);
-  cv.drawText(safeLabel(title, 20), 120, 25, C.DIM, 1);
+  // Animated top progress accent bar
+  const barProg = easeOut((frameIdx + 1) / Math.max(1, totalFrames * 0.6));
+  cv.fillRect(36, 14, (W - 72) * barProg, 3.5, accent, 0.95);
 
-  // Right pulsing LIVE pill
-  const pillW = 58;
-  cv.roundRect(w - 22 - pillW, 20, pillW, 18, 6, C.CARD, C.BORDER);
-  cv.fillCircle(w - 13 - pillW + 4, 29, 3, dotCol);
-  cv.drawText(safeLabel(badgeText, 5), w - 22 - pillW + 17, 26, C.SOFT, 1);
+  // Header
+  cv.roundRect(34, 32, 34, 34, 10, RGB.greenBg, RGB.green, 1, 1.2);
+  cv.drawLineAA(42, 54, 48, 47, RGB.greenHi, 2.4);
+  cv.drawLineAA(48, 47, 53, 51, RGB.greenHi, 2.4);
+  cv.drawLineAA(53, 51, 60, 42, RGB.greenHi, 2.4);
+
+  cv.text('ui', 'PaperPulse', 80, 34, RGB.white);
+  cv.text('micro', subtitle, 80, 55, RGB.dim);
+
+  // Live pill badge
+  const pillW = Math.max(76, cv.measure('micro', badge) + 34);
+  const px = W - 34 - pillW;
+  cv.roundRect(px, 36, pillW, 26, 13, RGB.card, RGB.borderHi, 1, 1);
+  const dotCol = frameIdx % 2 === 0 ? RGB.greenHi : RGB.green;
+  cv.fillCircle(px + 15, 49, 4.2, dotCol);
+  cv.text('micro', badge, px + 26, 43, RGB.soft);
+
+  // Subtle divider
+  cv.fillRect(34, 80, W - 68, 1, RGB.border, 0.85);
 }
 
-// ── 1. Animated Portfolio Card GIF ───────────────────────────────────────────
+// ── 1. HD Animated Portfolio Card ────────────────────────────────────────────
 export function renderPortfolioGif(portfolio, feedStatus = {}) {
-  const W = 480;
-  const H = 270;
-  const totalFrames = 14;
+  const totalFrames = 10;
   const frames = [];
+  const delays = [];
 
   const up = Number(portfolio.totalPnl || 0) >= 0;
-  const accent = up ? C.GREEN : C.RED;
-  const accentHi = up ? C.GREEN_HI : C.RED_HI;
-  const accentBg = up ? C.GREEN_BG : C.RED_BG;
+  const accent = up ? RGB.green : RGB.red;
+  const accentHi = up ? RGB.greenHi : RGB.redHi;
+  const accentBg = up ? RGB.greenBg : RGB.redBg;
+
   const startEq = Number(portfolio.startingBalance || 10000);
   const endEq = Number(portfolio.totalEquity || startEq);
-
-  // Build equity points (fallback gentle line if no curve yet)
-  let pts = (portfolio.equityCurve || []).map((c) => Number(c.equity || startEq));
-  if (pts.length < 2) pts = [startEq, startEq * 0.999, endEq];
-  const minP = Math.min(...pts);
-  const maxP = Math.max(...pts);
-  const spanP = maxP - minP || Math.max(10, endEq * 0.01);
-
+  let rawPts = (portfolio.equityCurve || []).map((c) => Number(c.equity || startEq));
+  if (rawPts.length < 2) rawPts = [startEq, startEq * 0.999, endEq];
+  const minP = Math.min(...rawPts);
+  const maxP = Math.max(...rawPts);
+  const spanP = maxP - minP || Math.max(20, endEq * 0.01);
   const cashPct = endEq > 0 ? Math.max(0, Math.min(1, portfolio.cash / endEq)) : 1;
 
   for (let i = 0; i < totalFrames; i++) {
-    const p = easeOut(i / (totalFrames - 3));
-    const cv = new Canvas(W, H, C.BG);
-    const liveBadge = feedStatus.source === 'SIM' ? 'SIM' : 'LIVE';
-    drawShell(cv, 'PORTFOLIO', accent, i, totalFrames, liveBadge);
+    const p = easeOut(i / (totalFrames - 2));
+    const cv = new RgbCanvas();
+    drawCardBase(
+      cv,
+      'LIVE PORTFOLIO REPORT',
+      accent,
+      190,
+      165,
+      feedStatus.source === 'SIM' ? 'SIM' : 'LIVE',
+      i,
+      totalFrames,
+    );
 
-    // Hero Left: Trader Name + Rolling Equity
-    const traderName = safeLabel(portfolio.user?.name || 'TRADER', 16);
-    cv.drawText(traderName, 22, 56, C.DIM, 1);
+    // Trader label + hero equity
+    cv.text('body', clipText(portfolio.user?.name || 'Trader', 22), 38, 102, RGB.dim);
     const shownEq = startEq + (endEq - startEq) * p;
-    cv.drawText(fmtUsd(shownEq), 22, 72, C.WHITE, 3);
+    cv.text('hero', fmtUsd(shownEq), 36, 126, RGB.white);
 
-    // PnL Pill
+    // PnL pill badge
     const shownPnl = Number(portfolio.totalPnl || 0) * p;
     const shownPct = Number(portfolio.totalPnlPct || 0) * p;
-    const pnlStr = `${fmtUsd(shownPnl, true)} (${shownPct >= 0 ? '+' : ''}${shownPct.toFixed(2)}%)`;
-    const pillW = Math.min(250, cv.measureText(pnlStr, 1) + 20);
-    cv.roundRect(22, 104, pillW, 20, 6, accentBg, accent);
-    cv.drawText(pnlStr, 32, 111, accentHi, 1);
+    const arrow = shownPnl >= 0 ? '▲' : '▼';
+    const pnlTxt = `${arrow} ${fmtUsd(shownPnl, true)}  (${shownPct >= 0 ? '+' : ''}${shownPct.toFixed(2)}%)`;
+    const pillW = Math.min(350, cv.measure('ui', pnlTxt) + 28);
+    cv.roundRect(38, 198, pillW, 34, 10, accentBg, accent, 1, 1.2);
+    cv.text('ui', pnlTxt, 52, 206, accentHi);
 
-    // Animated Equity Curve Box (Right)
-    const cx = 258;
-    const cy = 56;
-    const cw = 200;
-    const ch = 72;
-    cv.roundRect(cx, cy, cw, ch, 8, C.CARD, C.BORDER);
-    // Faint gridlines
-    cv.fillRect(cx + 8, cy + 24, cw - 16, 1, C.TRACK);
-    cv.fillRect(cx + 8, cy + 48, cw - 16, 1, C.TRACK);
+    // Equity Curve card (right)
+    const cx = 442, cy = 102, cw = 324, ch = 132;
+    cv.roundRect(cx, cy, cw, ch, 14, RGB.card, RGB.border, 0.95, 1.2);
+    cv.text('micro', 'EQUITY CURVE', cx + 16, cy + 12, RGB.mute);
+    cv.fillRect(cx + 16, cy + 52, cw - 32, 1, RGB.track, 0.8);
+    cv.fillRect(cx + 16, cy + 88, cw - 32, 1, RGB.track, 0.8);
 
-    const drawCount = Math.max(2, Math.round(pts.length * p));
-    const stepX = (cw - 20) / Math.max(1, pts.length - 1);
-    let lastX = cx + 10;
-    let lastY = cy + ch / 2;
-    for (let j = 1; j < drawCount; j++) {
-      const x0 = cx + 10 + (j - 1) * stepX;
-      const y0 = cy + ch - 10 - ((pts[j - 1] - minP) / spanP) * (ch - 22);
-      const x1 = cx + 10 + j * stepX;
-      const y1 = cy + ch - 10 - ((pts[j] - minP) / spanP) * (ch - 22);
-      cv.drawLine(x0, y0, x1, y1, accentHi, 2);
-      lastX = x1;
-      lastY = y1;
+    const drawCount = Math.max(2, Math.round(rawPts.length * p));
+    const stepX = (cw - 36) / Math.max(1, rawPts.length - 1);
+    const polyPts = [];
+    for (let j = 0; j < drawCount; j++) {
+      const px = cx + 18 + j * stepX;
+      const py = cy + ch - 18 - ((rawPts[j] - minP) / spanP) * (ch - 56);
+      polyPts.push([px, py]);
     }
-    cv.fillCircle(Math.round(lastX), Math.round(lastY), i % 2 === 0 ? 4 : 3, accentHi);
-    cv.drawText('EQUITY CURVE', cx + 10, cy + 8, C.MUTE, 1);
+    cv.drawPolylineWithArea(polyPts, accentHi, 3.0, cy + ch - 14, 0.24);
+    const tip = polyPts[polyPts.length - 1];
+    cv.fillCircle(tip[0], tip[1], i % 2 === 0 ? 7.5 : 5.5, accentHi, 0.35);
+    cv.fillCircle(tip[0], tip[1], 4, accentHi);
 
-    // Allocation Bar
-    const bx = 22;
-    const by = 140;
-    const bw = W - 44;
-    cv.roundRect(bx, by, bw, 10, 4, C.TRACK);
+    // Allocation bar
+    const bx = 38, by = 256, bw = W - 76;
+    cv.roundRect(bx, by, bw, 12, 6, RGB.track);
     const cashW = Math.round(bw * cashPct * p);
     const invW = Math.round(bw * (1 - cashPct) * p);
-    if (cashW > 2) cv.fillRect(bx, by, cashW, 10, C.CASH);
-    if (invW > 2) cv.fillRect(bx + cashW, by, Math.min(bw - cashW, invW), 10, accent);
-    cv.drawText(`CASH ${Math.round(cashPct * 100)}%`, bx, by + 16, C.DIM, 1);
-    cv.drawText(`INVESTED ${Math.round((1 - cashPct) * 100)}%`, bx + bw, by + 16, accentHi, 1, 'right');
+    if (cashW > 4) cv.roundRect(bx, by, cashW, 12, 6, RGB.cash);
+    if (invW > 4) cv.roundRect(bx + cashW, by, Math.min(bw - cashW, invW), 12, 6, accent);
+    cv.text('micro', `CASH  ${Math.round(cashPct * 100)}%`, bx, by + 18, RGB.dim);
+    cv.text('micro', `INVESTED  ${Math.round((1 - cashPct) * 100)}%`, bx + bw, by + 18, accentHi, 'right');
 
-    // Bottom 3 Stat Cards
-    const cards = [
-      { label: 'CASH USD', val: fmtUsd(portfolio.cash), col: C.WHITE },
-      { label: 'REALIZED PNL', val: fmtUsd(portfolio.realizedPnl, true), col: Number(portfolio.realizedPnl || 0) >= 0 ? C.GREEN_HI : C.RED_HI },
-      { label: 'WIN RATE', val: `${Number(portfolio.winRate || 0).toFixed(1)}%`, col: C.GOLD_HI },
+    // Bottom 3 Stat cards
+    const stats = [
+      { label: 'AVAILABLE CASH', val: fmtUsd(portfolio.cash), col: RGB.white },
+      { label: 'REALIZED PNL', val: fmtUsd(portfolio.realizedPnl, true), col: Number(portfolio.realizedPnl || 0) >= 0 ? RGB.greenHi : RGB.redHi },
+      { label: 'WIN RATE', val: `${Number(portfolio.winRate || 0).toFixed(1)}%`, col: RGB.goldHi },
     ];
-    const cardW = 140;
-    cards.forEach((sc, idx) => {
-      const sx = 22 + idx * (cardW + 8);
-      const sy = 176;
-      cv.roundRect(sx, sy, cardW, 50, 8, C.CARD, C.BORDER);
-      cv.drawText(sc.label, sx + 10, sy + 11, C.MUTE, 1);
-      cv.drawText(sc.val, sx + 10, sy + 27, sc.col, 1);
+    const sw = 232;
+    stats.forEach((s, idx) => {
+      const sx = 38 + idx * (sw + 14);
+      const sy = 304;
+      cv.roundRect(sx, sy, sw, 82, 14, RGB.card, RGB.border, 1, 1.1);
+      cv.text('micro', s.label, sx + 18, sy + 16, RGB.mute);
+      cv.text('stat', s.val, sx + 18, sy + 40, s.col);
     });
 
-    // Footer tip line
+    // Footer line
     const topPos = (portfolio.positions || [])[0];
     const foot = topPos
-      ? `TOP HOLDING: ${topPos.base} ${fmtUsd(topPos.marketValue)} (${topPos.pnlPct >= 0 ? '+' : ''}${topPos.pnlPct.toFixed(1)}%)`
-      : `POSITIONS: 0  |  TRADES: ${portfolio.tradesCount || 0}  |  TAP BELOW TO TRADE`;
-    cv.drawText(safeLabel(foot, 54), 22, 240, C.DIM, 1);
+      ? `Top Holding: ${topPos.base}  •  ${fmtUsd(topPos.marketValue)}  (${topPos.pnlPct >= 0 ? '+' : ''}${topPos.pnlPct.toFixed(2)}%)`
+      : `Open Positions: 0  •  Total Trades: ${portfolio.tradesCount || 0}  •  PaperPulse Bot`;
+    cv.text('body', clipText(foot, 64), 38, 404, RGB.dim);
 
-    frames.push({ canvas: cv, delayMs: i === totalFrames - 1 ? 1500 : 85 });
+    frames.push(cv.rgb);
+    delays.push(i === totalFrames - 1 ? 2200 : 75);
   }
-  return encodeAnimatedGif(W, H, frames);
+  return encodeGifFrames(frames, delays);
 }
 
-// ── 2. Animated Live Markets Board GIF ───────────────────────────────────────
+// ── 2. HD Animated Live Markets Board ────────────────────────────────────────
 export function renderMarketsGif(markets, feedStatus = {}) {
-  const W = 480;
-  const H = 270;
-  const totalFrames = 12;
+  const totalFrames = 9;
   const frames = [];
+  const delays = [];
 
-  // Show diverse snapshot: BTC, ETH, SOL, NVDA, RELIANCE, GOLD (fallback first 6)
   const wanted = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'NVDA', 'RELIANCE.NS', 'XAUUSD'];
-  const picked = wanted
-    .map((sym) => markets.find((m) => m.symbol === sym))
-    .filter(Boolean);
+  const picked = wanted.map((sym) => markets.find((m) => m.symbol === sym)).filter(Boolean);
   const rows = picked.length >= 4 ? picked.slice(0, 6) : markets.slice(0, 6);
 
   for (let i = 0; i < totalFrames; i++) {
-    const p = easeOut(i / (totalFrames - 3));
-    const cv = new Canvas(W, H, C.BG);
-    drawShell(cv, 'MULTI-ASSET MARKETS', C.BLUE, i, totalFrames, feedStatus.source === 'SIM' ? 'SIM' : 'LIVE');
+    const p = easeOut(i / (totalFrames - 2));
+    const cv = new RgbCanvas();
+    drawCardBase(
+      cv,
+      `${markets.length} LIVE MULTI-ASSET MARKETS`,
+      RGB.blue,
+      620,
+      140,
+      feedStatus.source === 'SIM' ? 'SIM' : 'LIVE',
+      i,
+      totalFrames,
+    );
 
-    cv.drawText('ASSET', 24, 54, C.MUTE, 1);
-    cv.drawText('TREND', 225, 54, C.MUTE, 1);
-    cv.drawText('PRICE / 24H', W - 24, 54, C.MUTE, 1, 'right');
+    cv.text('micro', 'INSTRUMENT', 42, 94, RGB.mute);
+    cv.text('micro', '24H TREND', 370, 94, RGB.mute);
+    cv.text('micro', 'PRICE / 24H CHANGE', W - 42, 94, RGB.mute, 'right');
 
-    const activeRow = i % rows.length;
+    const activeIdx = i % rows.length;
     rows.forEach((m, idx) => {
-      const ry = 68 + idx * 30;
-      const isHighlight = idx === activeRow;
-      cv.roundRect(16, ry, W - 32, 25, 6, isHighlight ? C.STRIPE : C.CARD, isHighlight ? C.BORDER2 : C.BORDER);
+      const ry = 114 + idx * 48;
+      const hi = idx === activeIdx;
+      cv.roundRect(34, ry, W - 68, 41, 10, hi ? RGB.cardHi : RGB.card, hi ? RGB.borderHi : RGB.border, 1, 1);
 
       const up = Number(m.change24hPct || 0) >= 0;
-      const col = up ? C.GREEN_HI : C.RED_HI;
+      const col = up ? RGB.greenHi : RGB.redHi;
+      const badgeBg = up ? RGB.greenBg : RGB.redBg;
 
-      // Asset badge dot & name
-      cv.fillCircle(29, ry + 12, 4, up ? C.GREEN : C.RED);
-      cv.drawText(safeLabel(m.base, 9), 40, ry + 9, C.WHITE, 1);
-      cv.drawText(safeLabel(m.badge || m.assetClass, 6), 114, ry + 9, C.MUTE, 1);
+      cv.fillCircle(56, ry + 20.5, 5.5, up ? RGB.green : RGB.red);
+      cv.text('ui', clipText(m.base, 11), 72, ry + 11, RGB.white);
+      cv.roundRect(192, ry + 11, 66, 19, 6, RGB.panel, RGB.border);
+      cv.text('micro', clipText(m.badge || m.assetClass, 7), 225, ry + 14, RGB.dim, 'center');
 
-      // Animated mini sparkline
+      // Anti-aliased sparkline
       const sp = m.sparkline || [];
       if (sp.length >= 2) {
-        const min = Math.min(...sp);
-        const max = Math.max(...sp);
-        const span = max - min || 1;
-        const n = Math.max(2, Math.round(sp.length * p));
-        const sx0 = 195;
-        const step = 88 / Math.max(1, sp.length - 1);
-        for (let j = 1; j < n; j++) {
-          const x0 = sx0 + (j - 1) * step;
-          const y0 = ry + 20 - ((sp[j - 1] - min) / span) * 14;
-          const x1 = sx0 + j * step;
-          const y1 = ry + 20 - ((sp[j] - min) / span) * 14;
-          cv.drawLine(x0, y0, x1, y1, col, 1);
+        const mn = Math.min(...sp);
+        const mx = Math.max(...sp);
+        const span = mx - mn || 1;
+        const count = Math.max(2, Math.round(sp.length * p));
+        const stepX = 165 / Math.max(1, sp.length - 1);
+        const pts = [];
+        for (let j = 0; j < count; j++) {
+          pts.push([316 + j * stepX, ry + 31 - ((sp[j] - mn) / span) * 20]);
         }
+        cv.drawPolylineWithArea(pts, col, 2.1, null);
       }
 
-      // Price + Change pill
-      const prStr = fmtCompactPrice(m.price, m.decimals);
-      cv.drawText(prStr, 390, ry + 9, C.WHITE, 1, 'right');
-
-      const pctStr = `${up ? '+' : ''}${Number(m.change24hPct || 0).toFixed(2)}%`;
-      cv.roundRect(398, ry + 5, 58, 15, 4, up ? C.GREEN_BG : C.RED_BG);
-      cv.drawText(pctStr, 427, ry + 9, col, 1, 'center');
+      // Price & pill
+      cv.text('stat', fmtPrice(m.price, m.decimals), 648, ry + 10, RGB.white, 'right');
+      const pctTxt = `${up ? '+' : ''}${Number(m.change24hPct || 0).toFixed(2)}%`;
+      cv.roundRect(660, ry + 8, 90, 25, 8, badgeBg, up ? RGB.green : RGB.red, 1, 1);
+      cv.text('micro', pctTxt, 705, ry + 14, col, 'center');
     });
 
-    cv.drawText(`FEEDS: ${safeLabel(feedStatus.source || 'SIM', 9)} / ${safeLabel(feedStatus.tradFiSource || 'SIM', 7)}  |  ${markets.length} ASSETS LIVE`, 22, 250, C.DIM, 1);
-    frames.push({ canvas: cv, delayMs: i === totalFrames - 1 ? 900 : 120 });
+    cv.text('body', `Crypto: ${feedStatus.source || 'SIM'}  •  Stocks/India/FX: ${feedStatus.tradFiSource || 'SIM'}`, 38, 408, RGB.dim);
+    frames.push(cv.rgb);
+    delays.push(i === totalFrames - 1 ? 1800 : 110);
   }
-  return encodeAnimatedGif(W, H, frames);
+  return encodeGifFrames(frames, delays);
 }
 
-// ── 3. Animated Trade / TP / SL / Limit Alert GIF ────────────────────────────
+// ── 3. HD Animated Profit / Loss / TP / SL / Limit Alert Card ────────────────
 export function renderTradeAlertGif(trade, customTitle = null) {
-  const W = 480;
-  const H = 270;
-  const totalFrames = 14;
+  const totalFrames = 10;
   const frames = [];
+  const delays = [];
 
   const reason = String(trade.reason || '').toUpperCase();
   const hasPnl = trade.pnl !== null && trade.pnl !== undefined;
-  const isWin = hasPnl ? Number(trade.pnl) >= 0 : trade.side === 'BUY';
+  const isPositive = hasPnl ? Number(trade.pnl) >= 0 : trade.side === 'BUY';
 
-  let theme = { accent: C.GREEN, hi: C.GREEN_HI, bg: C.GREEN_BG, glow: C.GREEN_GLOW, title: 'PROFIT LOCKED' };
+  let theme = {
+    accent: RGB.green,
+    hi: RGB.greenHi,
+    bg: RGB.greenBg,
+    glow: RGB.greenGlow,
+    title: 'PROFIT LOCKED',
+  };
   if (reason === 'STOP_LOSS' || (hasPnl && Number(trade.pnl) < 0)) {
-    theme = { accent: C.RED, hi: C.RED_HI, bg: C.RED_BG, glow: C.RED_GLOW, title: reason === 'STOP_LOSS' ? 'STOP LOSS HIT' : 'POSITION CLOSED' };
+    theme = {
+      accent: RGB.red,
+      hi: RGB.redHi,
+      bg: RGB.redBg,
+      glow: RGB.redGlow,
+      title: reason === 'STOP_LOSS' ? 'STOP LOSS HIT' : 'POSITION CLOSED',
+    };
   } else if (reason === 'TAKE_PROFIT') {
-    theme = { accent: C.GREEN, hi: C.GREEN_HI, bg: C.GREEN_BG, glow: C.GREEN_GLOW, title: 'TAKE PROFIT HIT' };
+    theme = {
+      accent: RGB.green,
+      hi: RGB.greenHi,
+      bg: RGB.greenBg,
+      glow: RGB.greenGlow,
+      title: 'TAKE PROFIT HIT',
+    };
   } else if (reason.includes('LIMIT')) {
-    theme = { accent: C.GOLD, hi: C.GOLD_HI, bg: C.GOLD_BG, glow: C.GOLD_BG, title: 'LIMIT FILLED' };
+    theme = {
+      accent: RGB.gold,
+      hi: RGB.goldHi,
+      bg: RGB.goldBg,
+      glow: RGB.goldBg,
+      title: 'LIMIT ORDER FILLED',
+    };
   } else if (!hasPnl) {
-    theme = { accent: C.BLUE, hi: C.SKY, bg: C.BLUE_BG, glow: C.BLUE_BG, title: 'ORDER EXECUTED' };
+    theme = {
+      accent: RGB.blue,
+      hi: RGB.sky,
+      bg: RGB.blueBg,
+      glow: RGB.blueBg,
+      title: 'ORDER EXECUTED',
+    };
   }
-  if (customTitle) theme.title = safeLabel(customTitle, 20);
+  if (customTitle) theme.title = customTitle.toUpperCase();
 
   for (let i = 0; i < totalFrames; i++) {
-    const p = easeOut(i / (totalFrames - 4));
+    const p = easeOut(i / (totalFrames - 2));
     const pulse = i % 2 === 0;
-    const cv = new Canvas(W, H, C.BG);
-    drawShell(cv, theme.title, pulse ? theme.hi : theme.accent, i, totalFrames, 'ALERT');
+    const cv = new RgbCanvas();
+    drawCardBase(cv, 'TRADE EXECUTION ALERT', theme.accent, W / 2, 195, 'ALERT', i, totalFrames);
 
-    // Pulsing hero status box
-    cv.roundRect(18, 56, W - 36, 128, 12, pulse ? theme.glow : C.CARD, pulse ? theme.hi : theme.accent);
+    // Extra centered ambient pulse
+    cv.radialGlow(W / 2, 200, pulse ? 260 : 210, theme.accent, pulse ? 0.16 : 0.08);
 
-    // Asset symbol + side badge
-    cv.roundRect(34, 72, 62, 20, 6, theme.bg, theme.accent);
-    cv.drawText(safeLabel(trade.side || 'SELL', 6), 65, 79, theme.hi, 1, 'center');
-    cv.drawText(safeLabel(trade.base || trade.symbol, 12), 106, 76, C.WHITE, 2);
+    // Main hero alert panel
+    cv.roundRect(38, 102, W - 76, 186, 18, RGB.card, pulse ? theme.hi : theme.accent, 0.94, 1.8);
 
-    // Main animated headline
+    // Side & Asset
+    cv.roundRect(62, 126, 78, 28, 8, theme.bg, theme.accent, 1, 1.2);
+    cv.text('micro', trade.side || 'SELL', 101, 134, theme.hi, 'center');
+    cv.text('title', clipText(trade.base || trade.symbol, 14), 156, 126, RGB.white);
+
+    // Right status pill
+    const pillW = Math.max(150, cv.measure('micro', theme.title) + 32);
+    cv.roundRect(W - 62 - pillW, 126, pillW, 28, 8, theme.bg, theme.accent, 1, 1.2);
+    cv.text('micro', theme.title, W - 62 - pillW / 2, 134, theme.hi, 'center');
+
+    // Giant animated PnL / Notional readout
     if (hasPnl) {
-      const shownPnl = Number(trade.pnl) * p;
-      const bigText = fmtUsd(shownPnl, true);
-      cv.drawText(bigText, 34, 112, theme.hi, 4);
+      const shown = Number(trade.pnl) * p;
+      const arrow = shown >= 0 ? '▲ ' : '▼ ';
+      cv.text('hero', `${arrow}${fmtUsd(shown, true)}`, 62, 178, theme.hi);
     } else {
-      const shownTotal = Number(trade.notional || 0) * p;
-      cv.drawText(fmtUsd(shownTotal), 34, 112, C.WHITE, 4);
+      const shown = Number(trade.notional || 0) * p;
+      cv.text('hero', fmtUsd(shown), 62, 178, RGB.white);
     }
 
-    // Sub-tag badge on right
-    const badgeW = 112;
-    cv.roundRect(W - 34 - badgeW, 72, badgeW, 20, 6, C.PANEL, theme.accent);
-    cv.drawText(safeLabel(theme.title, 15), W - 34 - badgeW / 2, 79, theme.hi, 1, 'center');
+    // Progress bar inside alert box
+    cv.roundRect(62, 254, W - 124, 10, 5, RGB.track);
+    cv.roundRect(62, 254, Math.max(12, (W - 124) * p), 10, 5, isPositive ? RGB.greenHi : RGB.redHi);
 
-    // Expanding progress meter
-    cv.roundRect(34, 160, W - 68, 8, 4, C.TRACK);
-    cv.fillRect(34, 160, Math.max(10, Math.round((W - 68) * p)), 8, isWin ? C.GREEN_HI : C.RED_HI);
-
-    // Bottom detail chips
+    // Bottom 3 detail cards
+    const qtyNum = Number(trade.qty || 0);
     const details = [
-      { l: 'QTY', v: `${Number(trade.qty || 0).toFixed(trade.qty >= 1 ? 3 : 6)}` },
-      { l: 'FILL PRICE', v: fmtCompactPrice(trade.price, 2) },
-      { l: 'VALUE', v: fmtUsd(trade.notional || 0) },
+      { l: 'QUANTITY', v: qtyNum >= 1 ? qtyNum.toFixed(4) : qtyNum.toFixed(6) },
+      { l: 'FILL PRICE', v: fmtPrice(trade.price, 2) },
+      { l: 'ORDER VALUE', v: fmtUsd(trade.notional || 0) },
     ];
-    const dw = 140;
+    const dw = 232;
     details.forEach((d, idx) => {
-      const dx = 22 + idx * (dw + 8);
-      cv.roundRect(dx, 198, dw, 46, 8, C.CARD, C.BORDER);
-      cv.drawText(d.l, dx + 10, 209, C.MUTE, 1);
-      cv.drawText(safeLabel(d.v, 15), dx + 10, 224, C.WHITE, 1);
+      const dx = 38 + idx * (dw + 14);
+      cv.roundRect(dx, 306, dw, 82, 14, RGB.card, RGB.border, 1, 1.1);
+      cv.text('micro', d.l, dx + 18, 322, RGB.mute);
+      cv.text('stat', d.v, dx + 18, 346, RGB.white);
     });
 
-    frames.push({ canvas: cv, delayMs: i === totalFrames - 1 ? 1400 : 80 });
+    cv.text('body', `Reason: ${reason || 'MARKET'}  •  Zero Real Money Risk`, 38, 408, RGB.dim);
+    frames.push(cv.rgb);
+    delays.push(i === totalFrames - 1 ? 2200 : 80);
   }
-  return encodeAnimatedGif(W, H, frames);
+  return encodeGifFrames(frames, delays);
 }
 
-// ── 4. Animated Leaderboard Card GIF ─────────────────────────────────────────
+// ── 4. HD Animated Leaderboard Card ──────────────────────────────────────────
 export function renderRanksGif(board) {
-  const W = 480;
-  const H = 270;
-  const totalFrames = 12;
+  const totalFrames = 9;
   const frames = [];
+  const delays = [];
 
   const leaders = (board?.leaders || []).slice(0, 5);
   const maxEq = Math.max(10000, ...leaders.map((r) => Number(r.totalEquity || 0)));
 
   for (let i = 0; i < totalFrames; i++) {
-    const p = easeOut(i / (totalFrames - 3));
-    const cv = new Canvas(W, H, C.BG);
-    drawShell(cv, 'LEADERBOARD', C.GOLD, i, totalFrames, 'TOP 5');
+    const p = easeOut(i / (totalFrames - 2));
+    const cv = new RgbCanvas();
+    drawCardBase(cv, 'GLOBAL LEADERBOARD', RGB.gold, 220, 180, 'TOP 5', i, totalFrames);
 
     if (leaders.length === 0) {
-      cv.roundRect(24, 90, W - 48, 90, 10, C.CARD, C.BORDER);
-      cv.drawText('NO TRADERS YET', W / 2, 120, C.WHITE, 2, 'center');
-      cv.drawText('OPEN MINI APP TO CLAIM #1!', W / 2, 148, C.DIM, 1, 'center');
+      cv.roundRect(42, 130, W - 84, 210, 16, RGB.card, RGB.border);
+      cv.text('title', 'No Traders Ranked Yet', W / 2, 200, RGB.white, 'center');
+      cv.text('body', 'Open PaperPulse Mini App to place your first trade and claim #1.', W / 2, 240, RGB.dim, 'center');
     } else {
       leaders.forEach((r, idx) => {
-        const ry = 58 + idx * 37;
-        const badgeCol = idx === 0 ? C.GOLD : idx === 1 ? C.SILVER : idx === 2 ? C.BRONZE : C.CASH;
+        const ry = 104 + idx * 58;
+        const badgeCol = idx === 0 ? RGB.gold : idx === 1 ? RGB.silver : idx === 2 ? RGB.bronze : RGB.cash;
         const up = Number(r.totalPnlPct || 0) >= 0;
 
-        cv.roundRect(16, ry, W - 32, 31, 7, C.CARD, idx === 0 ? C.GOLD : C.BORDER);
-        cv.roundRect(22, ry + 6, 22, 19, 5, badgeCol);
-        cv.drawText(String(r.rank || idx + 1), 33, ry + 12, C.BG, 1, 'center');
+        cv.roundRect(34, ry, W - 68, 49, 12, RGB.card, idx === 0 ? RGB.gold : RGB.border, 1, idx === 0 ? 1.5 : 1);
+        cv.roundRect(46, ry + 10, 30, 29, 8, badgeCol);
+        cv.text('ui', String(r.rank || idx + 1), 61, ry + 15, RGB.inkDark, 'center');
 
-        cv.drawText(safeLabel(r.name, 14), 52, ry + 8, C.WHITE, 1);
-        cv.drawText(`${r.tradesCount || 0} TRADES  ${Number(r.winRate || 0).toFixed(0)}% WIN`, 52, ry + 19, C.MUTE, 1);
+        cv.text('ui', clipText(r.name, 16), 90, ry + 8, RGB.white);
+        cv.text('micro', `${r.tradesCount || 0} trades  •  ${Number(r.winRate || 0).toFixed(0)}% win`, 90, ry + 29, RGB.mute);
 
-        // Animated equity bar
-        const barX = 200;
-        const barW = 132;
-        cv.roundRect(barX, ry + 12, barW, 8, 3, C.TRACK);
-        const fillW = Math.max(8, Math.round(barW * (Number(r.totalEquity || 0) / maxEq) * p));
-        cv.fillRect(barX, ry + 12, fillW, 8, up ? C.GREEN : C.RED);
+        // Smooth animated equity progress bar
+        const barX = 338, barW = 246;
+        cv.roundRect(barX, ry + 19, barW, 11, 5.5, RGB.track);
+        const fillW = Math.max(12, Math.round(barW * (Number(r.totalEquity || 0) / maxEq) * p));
+        cv.roundRect(barX, ry + 19, fillW, 11, 5.5, up ? RGB.green : RGB.red);
 
-        cv.drawText(fmtUsd(r.totalEquity), W - 24, ry + 7, C.WHITE, 1, 'right');
-        cv.drawText(`${up ? '+' : ''}${Number(r.totalPnlPct || 0).toFixed(2)}%`, W - 24, ry + 19, up ? C.GREEN_HI : C.RED_HI, 1, 'right');
+        cv.text('stat', fmtUsd(r.totalEquity), W - 48, ry + 5, RGB.white, 'right');
+        cv.text('micro', `${up ? '▲ +' : '▼ '}${Number(r.totalPnlPct || 0).toFixed(2)}%`, W - 48, ry + 31, up ? RGB.greenHi : RGB.redHi, 'right');
       });
     }
 
-    cv.drawText(`TOTAL TRADERS: ${board?.totalTraders || leaders.length}  |  RANKED BY LIVE EQUITY`, 22, 248, C.DIM, 1);
-    frames.push({ canvas: cv, delayMs: i === totalFrames - 1 ? 1500 : 85 });
+    cv.text('body', `Total Traders: ${board?.totalTraders || leaders.length}  •  Ranked live by total portfolio equity`, 38, 408, RGB.dim);
+    frames.push(cv.rgb);
+    delays.push(i === totalFrames - 1 ? 2200 : 85);
   }
-  return encodeAnimatedGif(W, H, frames);
+  return encodeGifFrames(frames, delays);
 }
