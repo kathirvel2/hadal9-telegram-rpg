@@ -1458,54 +1458,35 @@ function wireEvents() {
     }
   });
 
-  // Share Card modal (Animated GIF + Static PNG + Send to Telegram Chat)
-  let shareMode = 'gif';
-  let shareGifBlobUrl = null;
+  // Share Card modal (Instant HD PNG + Send to Telegram Chat)
+  let sharePngBlobUrl = null;
 
-  async function loadShareGif() {
-    const img = document.getElementById('shareGifPreview');
+  async function loadSharePng() {
+    const img = document.getElementById('sharePngPreview');
+    const canvas = document.getElementById('shareCanvas');
     try {
       const headers = {};
       if (initData) headers['x-telegram-init-data'] = initData;
       else headers['x-demo-client'] = demoClientId;
-      const res = await fetch(`/api/card/portfolio.gif?t=${Date.now()}`, { headers });
-      if (!res.ok) throw new Error('GIF unavailable');
+      const res = await fetch(`/api/card/portfolio.png?t=${Date.now()}`, { headers });
+      if (!res.ok) throw new Error('PNG unavailable');
       const blob = await res.blob();
-      if (shareGifBlobUrl) URL.revokeObjectURL(shareGifBlobUrl);
-      shareGifBlobUrl = URL.createObjectURL(blob);
-      img.src = shareGifBlobUrl;
+      if (sharePngBlobUrl) URL.revokeObjectURL(sharePngBlobUrl);
+      sharePngBlobUrl = URL.createObjectURL(blob);
+      img.src = sharePngBlobUrl;
+      img.classList.remove('hidden');
+      canvas.classList.add('hidden');
     } catch {
-      shareMode = 'png';
-      syncShareModeUi();
+      drawShareCard();
+      img.classList.add('hidden');
+      canvas.classList.remove('hidden');
     }
-  }
-
-  function syncShareModeUi() {
-    const isGif = shareMode === 'gif';
-    document.getElementById('shareModeGifBtn').classList.toggle('active', isGif);
-    document.getElementById('shareModePngBtn').classList.toggle('active', !isGif);
-    document.getElementById('shareGifPreview').classList.toggle('hidden', !isGif);
-    document.getElementById('shareCanvas').classList.toggle('hidden', isGif);
-    document.getElementById('shareDownloadBtn').textContent = isGif ? 'Download GIF' : 'Download PNG';
   }
 
   document.getElementById('shareCardBtn').addEventListener('click', () => {
     haptic('light');
-    drawShareCard();
-    shareMode = 'gif';
-    syncShareModeUi();
     document.getElementById('shareModal').classList.remove('hidden');
-    loadShareGif();
-  });
-
-  document.getElementById('shareModeGifBtn').addEventListener('click', () => {
-    shareMode = 'gif';
-    syncShareModeUi();
-  });
-
-  document.getElementById('shareModePngBtn').addEventListener('click', () => {
-    shareMode = 'png';
-    syncShareModeUi();
+    loadSharePng();
   });
 
   document.getElementById('shareCloseBtn').addEventListener('click', () => {
@@ -1516,7 +1497,7 @@ function wireEvents() {
     try {
       await apiFetch('/api/bot/send-card', { method: 'POST', body: JSON.stringify({ kind: 'portfolio' }) });
       haptic('success');
-      showToast('Animated card sent to your Telegram chat!', 'ok');
+      showToast('Rich portfolio card sent to your Telegram chat!', 'ok');
     } catch (err) {
       haptic('error');
       showToast(err.message, 'err');
@@ -1524,18 +1505,17 @@ function wireEvents() {
   });
 
   document.getElementById('shareDownloadBtn').addEventListener('click', () => {
-    if (shareMode === 'gif' && shareGifBlobUrl) {
+    if (sharePngBlobUrl) {
       const a = document.createElement('a');
-      a.href = shareGifBlobUrl;
-      a.download = `paperpulse-live-${Date.now()}.gif`;
+      a.href = sharePngBlobUrl;
+      a.download = `paperpulse-portfolio-${Date.now()}.png`;
       a.click();
-      showToast('Animated GIF saved!', 'ok');
+      showToast('HD PNG card saved!', 'ok');
       return;
     }
     const canvas = document.getElementById('shareCanvas');
-    const url = canvas.toDataURL('image/png');
     const a = document.createElement('a');
-    a.href = url;
+    a.href = canvas.toDataURL('image/png');
     a.download = `paperpulse-pnl-${Date.now()}.png`;
     a.click();
     showToast('PnL card saved!', 'ok');

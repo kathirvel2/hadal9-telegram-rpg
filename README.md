@@ -23,12 +23,12 @@ A fast, zero-dependency **Telegram Mini App** + **Bot** for practicing crypto sp
   - Stacked **Take Profit / Stop Loss** rows with preset pills (`+3%`–`+20%` / `-2%`–`-15%`), live `$` gain/risk preview, **Risk:Reward ratio** badge, and inline TP/SL editor on open positions
   - Optional **Trade Journal tags** (`Breakout`, `Dip Buy`, `Swing`, `Scalp`, `News`)
   - Favorites watchlist (`★`), sorting (`Gainers`, `Losers`, `Price`), and **Equity Performance Curve**
-  - **Shareable Animated GIF & PNG Cards** (`Share` button in Portfolio, plus `Send to Chat`)
+  - **Shareable HD PNG Cards** (`Share` button in Portfolio, plus `Send to Chat`)
   - **Easy Beginner Guide tab** (`Guide` nav tab & `/guide` deep link) with visual diagrams, candlestick anatomy, and interactive Risk:Reward calculator
   - Verified Telegram `initData` HMAC-SHA256 authentication (plus sandboxed browser preview mode)
-- **Animated Telegram Bot Cards (Pure-JS GIF89a, zero deps):**
-  - `/start`, `/portfolio`, `/pnl`, `/markets`, `/ranks`, `/reset` send auto-playing animated GIF cards via `sendAnimation` with inline **Refresh Card** buttons
-  - Automatic animated **Take Profit**, **Stop Loss**, and **Limit Fill** GIF DM alerts
+- **Native Telegram Rich Messages (`sendRichMessage`, Bot API 10.x) + Crisp HD PNG Cards:**
+  - `/start`, `/portfolio`, `/pnl`, `/markets`, `/ranks`, `/reset`, and auto **TP/SL/Limit alerts** send real `sendRichMessage` posts with `<h2>` headings, native bordered compact `<table>` tables, collapsible `<details>` sections, and inline 24-bit `800×450` PNG cards (using native `zlib.deflateSync` + `Inter`/`JetBrains Mono` atlas — ultra-low CPU, zero deps)
+  - Graceful fallback to `sendPhoto` / `sendMessage` if ever needed
   - `/guide` opens the visual beginner guide
 - **Portfolio & Leaderboard:** Live equity, cash/multi-asset allocation bar, realized/unrealized PnL, win rate, open orders, trade history, 1-tap close, account reset, and global trader rankings
 

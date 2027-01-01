@@ -1,16 +1,17 @@
 import { CONFIG } from './config.js';
 import {
-  renderPortfolioGif,
-  renderMarketsGif,
-  renderTradeAlertGif,
-  renderRanksGif,
-} from './gif_renderer.js';
+  renderPortfolioPng,
+  renderMarketsPng,
+  renderTradeAlertPng,
+  renderRanksPng,
+} from './card_renderer.js';
 
 function escapeHtml(text) {
   return String(text || '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 function fmtUsd(n, sign = false) {
@@ -26,16 +27,6 @@ function fmtPrice(n, decimals = 2) {
   if (num < 0.001) return `$${num.toFixed(Math.max(6, decimals))}`;
   if (num < 1) return `$${num.toFixed(4)}`;
   return `$${num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: Math.min(4, decimals) })}`;
-}
-
-function padRight(str, len) {
-  const s = String(str);
-  return s.length >= len ? s.slice(0, len) : s + ' '.repeat(len - s.length);
-}
-
-function padLeft(str, len) {
-  const s = String(str);
-  return s.length >= len ? s.slice(0, len) : ' '.repeat(len - s.length) + s;
 }
 
 export class TelegramBot {
@@ -70,29 +61,75 @@ export class TelegramBot {
     return this.call('sendMessage', body);
   }
 
-  async sendAnimationCard(chatId, gifBuffer, filename, captionHtml, replyMarkup = undefined) {
+  /**
+   * Sends a native Telegram Bot API 10.x Rich Message (`sendRichMessage`) with:
+   * - Headings (<h2>/<h3>), native bordered <table>, <details> collapsible sections, <hr>, <blockquote>
+   * - Optional inline high-res PNG photo bound via tg://photo?id=card + attach://card_file
+   * Falls back cleanly to sendPhoto / sendMessage if Telegram rejects the rich payload.
+   */
+  async sendRich(chatId, richHtml, { pngBuffer = null, filename = 'card.png', fallbackText = '', replyMarkup = undefined } = {}) {
     try {
-      const form = new FormData();
-      form.append('chat_id', String(chatId));
-      form.append('caption', captionHtml);
-      form.append('parse_mode', 'HTML');
-      if (replyMarkup) {
-        form.append('reply_markup', JSON.stringify(replyMarkup));
-      }
-      const blob = new Blob([gifBuffer], { type: 'image/gif' });
-      form.append('animation', blob, filename);
+      if (pngBuffer) {
+        const form = new FormData();
+        form.append('chat_id', String(chatId));
+        form.append(
+          'rich_message',
+          JSON.stringify({
+            html: richHtml,
+            media: [
+              {
+                id: 'card',
+                media: {
+                  type: 'photo',
+                  media: 'attach://card_file',
+                },
+              },
+            ],
+          }),
+        );
+        if (replyMarkup) form.append('reply_markup', JSON.stringify(replyMarkup));
+        form.append('card_file', new Blob([pngBuffer], { type: 'image/png' }), filename);
 
-      const res = await fetch(`https://api.telegram.org/bot${this.token}/sendAnimation`, {
-        method: 'POST',
-        body: form,
-      });
-      const json = await res.json();
-      if (json.ok) return json;
-      console.warn('[BOT] sendAnimation failed, falling back to rich HTML:', json.description || json.error_code);
+        const res = await fetch(`https://api.telegram.org/bot${this.token}/sendRichMessage`, {
+          method: 'POST',
+          body: form,
+        });
+        const json = await res.json();
+        if (json.ok) return json;
+        console.warn('[BOT] sendRichMessage (with photo) failed, falling back to sendPhoto:', json.description || json.error_code);
+      } else {
+        const body = {
+          chat_id: chatId,
+          rich_message: { html: richHtml },
+        };
+        if (replyMarkup) body.reply_markup = replyMarkup;
+        const json = await this.call('sendRichMessage', body);
+        if (json.ok) return json;
+        console.warn('[BOT] sendRichMessage failed, falling back to sendMessage:', json.description || json.error_code);
+      }
     } catch (err) {
-      console.warn('[BOT] sendAnimation error, falling back to rich HTML:', err.message);
+      console.warn('[BOT] sendRichMessage error, falling back:', err.message);
     }
-    return this.sendMessage(chatId, captionHtml, replyMarkup);
+
+    // Fallback to fast native sendPhoto / sendMessage so replies never drop
+    if (pngBuffer) {
+      try {
+        const form = new FormData();
+        form.append('chat_id', String(chatId));
+        if (fallbackText) {
+          form.append('caption', fallbackText);
+          form.append('parse_mode', 'HTML');
+        }
+        if (replyMarkup) form.append('reply_markup', JSON.stringify(replyMarkup));
+        form.append('photo', new Blob([pngBuffer], { type: 'image/png' }), filename);
+        const res = await fetch(`https://api.telegram.org/bot${this.token}/sendPhoto`, { method: 'POST', body: form });
+        const json = await res.json();
+        if (json.ok) return json;
+      } catch {
+        // fall through to sendMessage
+      }
+    }
+    return this.sendMessage(chatId, fallbackText || 'Report ready — open PaperPulse to view.', replyMarkup);
   }
 
   async notifyUser(telegramId, html, trade = null) {
@@ -100,27 +137,40 @@ export class TelegramBot {
     const kb = this.cardKeyboard('Open Portfolio', 'portfolio', 'refresh_portfolio');
     if (trade) {
       try {
-        const isWin = trade.pnl === null || trade.pnl === undefined ? trade.side === 'BUY' : trade.pnl >= 0;
         const reason = String(trade.reason || '').toUpperCase();
         const heading =
-          reason === 'TAKE_PROFIT' ? 'TAKE PROFIT HIT'
-          : reason === 'STOP_LOSS' ? 'STOP LOSS HIT'
-          : reason.includes('LIMIT') ? 'LIMIT ORDER FILLED'
-          : 'TRADE EXECUTED';
-        const pnlRow =
-          trade.pnl !== null && trade.pnl !== undefined
-            ? `\nPnL       ${trade.pnl >= 0 ? '▲' : '▼'} ${fmtUsd(trade.pnl, true)}`
-            : '';
-        const richCaption = [
-          `<b>${heading}</b> · <b>${escapeHtml(trade.base || trade.symbol)}</b>`,
-          `<blockquote><pre>${escapeHtml(`Side      ${trade.side}\nQty       ${trade.qty}\nPrice     ${fmtPrice(trade.price, 2)}\nTotal     ${fmtUsd(trade.notional)}${pnlRow}`)}</pre></blockquote>`,
-          isWin ? `<i>Auto-executed cleanly. Zero real-money risk.</i>` : `<i>Risk cap protected your remaining balance.</i>`,
-        ].join('\n');
-        const gif = renderTradeAlertGif(trade);
-        await this.sendAnimationCard(telegramId, gif, 'paperpulse-alert.gif', richCaption, kb);
+          reason === 'TAKE_PROFIT' ? 'Take Profit Hit'
+          : reason === 'STOP_LOSS' ? 'Stop Loss Hit'
+          : reason.includes('LIMIT') ? 'Limit Order Filled'
+          : 'Order Executed';
+        const hasPnl = trade.pnl !== null && trade.pnl !== undefined;
+        const pnlRow = hasPnl
+          ? `<tr><td><b>PnL</b></td><td><b>${trade.pnl >= 0 ? '▲ ' : '▼ '}${fmtUsd(trade.pnl, true)}</b></td></tr>`
+          : '';
+        const richHtml = [
+          `<h2>${escapeHtml(heading)} — ${escapeHtml(trade.base || trade.symbol)}</h2>`,
+          `<figure><img src="tg://photo?id=card"></figure>`,
+          `<table bordered compact>`,
+          `<tr><th>Field</th><th>Value</th></tr>`,
+          `<tr><td>Side</td><td><b>${escapeHtml(trade.side)}</b></td></tr>`,
+          `<tr><td>Quantity</td><td><code>${escapeHtml(String(trade.qty))}</code></td></tr>`,
+          `<tr><td>Fill Price</td><td><code>${fmtPrice(trade.price, 2)}</code></td></tr>`,
+          `<tr><td>Order Value</td><td><code>${fmtUsd(trade.notional)}</code></td></tr>`,
+          pnlRow,
+          `</table>`,
+          `<blockquote>${hasPnl && trade.pnl < 0 ? 'Stop loss protected your remaining balance.' : 'Executed automatically with zero real-money risk.'}</blockquote>`,
+        ].join('');
+
+        const png = renderTradeAlertPng(trade);
+        await this.sendRich(telegramId, richHtml, {
+          pngBuffer: png,
+          filename: 'paperpulse-alert.png',
+          fallbackText: html,
+          replyMarkup: kb,
+        });
         return;
       } catch (err) {
-        console.warn('[BOT] Alert GIF render failed:', err.message);
+        console.warn('[BOT] Alert PNG render failed:', err.message);
       }
     }
     await this.sendMessage(telegramId, html, kb).catch(() => {});
@@ -159,40 +209,49 @@ export class TelegramBot {
     const arrow = p.totalPnl >= 0 ? '▲' : '▼';
     const sign = p.totalPnl >= 0 ? '+' : '';
 
-    const summaryBlock = [
-      `Equity    ${padLeft(fmtUsd(p.totalEquity), 12)}`,
-      `Return    ${padLeft(`${sign}${p.totalPnlPct.toFixed(2)}%`, 12)}`,
-      `Cash      ${padLeft(fmtUsd(p.cash), 12)}`,
-      `Holdings  ${padLeft(fmtUsd(p.holdingsValue), 12)}`,
-      `Realized  ${padLeft(fmtUsd(p.realizedPnl, true), 12)}`,
-      `Win Rate  ${padLeft(`${p.winRate.toFixed(1)}% (${p.wins}W/${p.losses}L)`, 12)}`,
-    ].join('\n');
-
-    const parts = [
-      `<b>${escapeHtml(header)}</b> · <b>${escapeHtml(p.user.name)}</b>`,
-      `<blockquote><b>${arrow} ${fmtUsd(p.totalPnl, true)}</b> (${sign}${p.totalPnlPct.toFixed(2)}%)\n<pre>${escapeHtml(summaryBlock)}</pre></blockquote>`,
-    ];
-
+    let positionsHtml = `<p><i>No open positions yet — open the Mini App to trade 39 live assets.</i></p>`;
     if (p.positions.length > 0) {
-      const lines = p.positions.slice(0, 6).map((pos) => {
-        const ps = pos.pnlPct >= 0 ? '+' : '';
-        return `${padRight(pos.base, 8)} ${padLeft(fmtUsd(pos.marketValue), 9)} ${padLeft(`${ps}${pos.pnlPct.toFixed(1)}%`, 7)}`;
-      });
-      parts.push(
-        `<blockquote expandable><b>Open Positions (${p.positions.length})</b>\n<pre>${escapeHtml(lines.join('\n'))}</pre></blockquote>`,
-      );
-    } else {
-      parts.push(`<i>No open positions yet — tap Open Portfolio to pick from 39 assets.</i>`);
+      const pRows = p.positions
+        .slice(0, 8)
+        .map((pos) => {
+          const ps = pos.pnlPct >= 0 ? '+' : '';
+          return `<tr><td><b>${escapeHtml(pos.base)}</b></td><td>${pos.qty}</td><td>${fmtUsd(pos.marketValue)}</td><td>${ps}${pos.pnlPct.toFixed(2)}%</td></tr>`;
+        })
+        .join('');
+      positionsHtml = [
+        `<details><summary>Open Positions (${p.positions.length})</summary>`,
+        `<table bordered compact>`,
+        `<tr><th>Asset</th><th>Qty</th><th>Value</th><th>PnL</th></tr>`,
+        pRows,
+        `</table>`,
+        `</details>`,
+      ].join('');
     }
 
-    const gif = renderPortfolioGif(p, this.market.getStatus());
-    return this.sendAnimationCard(
-      chatId,
-      gif,
-      'paperpulse-portfolio.gif',
-      parts.join('\n'),
-      this.cardKeyboard('Open Portfolio', 'portfolio', 'refresh_portfolio'),
-    );
+    const richHtml = [
+      `<h2>${escapeHtml(header)} — ${escapeHtml(p.user.name)}</h2>`,
+      `<figure><img src="tg://photo?id=card"></figure>`,
+      `<table bordered compact>`,
+      `<tr><th>Metric</th><th>Value</th></tr>`,
+      `<tr><td>Total Equity</td><td><b>${fmtUsd(p.totalEquity)}</b></td></tr>`,
+      `<tr><td>Total Return</td><td><b>${arrow} ${fmtUsd(p.totalPnl, true)} (${sign}${p.totalPnlPct.toFixed(2)}%)</b></td></tr>`,
+      `<tr><td>Available Cash</td><td>${fmtUsd(p.cash)}</td></tr>`,
+      `<tr><td>Holdings</td><td>${fmtUsd(p.holdingsValue)}</td></tr>`,
+      `<tr><td>Realized PnL</td><td>${fmtUsd(p.realizedPnl, true)}</td></tr>`,
+      `<tr><td>Win Rate</td><td>${p.winRate.toFixed(1)}% (${p.wins}W / ${p.losses}L)</td></tr>`,
+      `</table>`,
+      positionsHtml,
+    ].join('');
+
+    const fallback = `<b>${escapeHtml(header)}</b> · ${escapeHtml(p.user.name)}\nEquity: <b>${fmtUsd(p.totalEquity)}</b> (${sign}${p.totalPnlPct.toFixed(2)}%)\nCash: ${fmtUsd(p.cash)} · Win Rate: ${p.winRate.toFixed(1)}%`;
+    const png = renderPortfolioPng(p, this.market.getStatus());
+
+    return this.sendRich(chatId, richHtml, {
+      pngBuffer: png,
+      filename: 'paperpulse-portfolio.png',
+      fallbackText: fallback,
+      replyMarkup: this.cardKeyboard('Open Portfolio', 'portfolio', 'refresh_portfolio'),
+    });
   }
 
   async sendMarketsCard(chatId) {
@@ -202,52 +261,72 @@ export class TelegramBot {
       .map((sym) => all.find((m) => m.symbol === sym))
       .filter(Boolean);
 
-    const rows = preview.map((m) => {
-      const s = m.change24hPct >= 0 ? '+' : '';
-      return `${padRight(m.base, 9)} ${padLeft(fmtPrice(m.price, m.decimals), 10)} ${padLeft(`${s}${m.change24hPct.toFixed(2)}%`, 7)}`;
-    });
+    const rowsHtml = preview
+      .map((m) => {
+        const up = m.change24hPct >= 0;
+        return `<tr><td><b>${escapeHtml(m.base)}</b></td><td>${escapeHtml(m.badge || m.assetClass)}</td><td><code>${fmtPrice(m.price, m.decimals)}</code></td><td>${up ? '▲ +' : '▼ '}${m.change24hPct.toFixed(2)}%</td></tr>`;
+      })
+      .join('');
 
     const status = this.market.getStatus();
-    const caption = [
-      `<b>Multi-Asset Live Markets</b> · <code>${all.length} ASSETS</code>`,
-      `<blockquote><pre>${escapeHtml(rows.join('\n'))}</pre></blockquote>`,
-      `<i>Feeds: ${escapeHtml(status.source)} · ${escapeHtml(status.tradFiSource)} · USD/INR ₹${status.usdInr.toFixed(2)}</i>`,
-    ].join('\n');
+    const richHtml = [
+      `<h2>Live Multi-Asset Markets (${all.length})</h2>`,
+      `<figure><img src="tg://photo?id=card"></figure>`,
+      `<table bordered compact>`,
+      `<tr><th>Asset</th><th>Market</th><th>Price</th><th>24h</th></tr>`,
+      rowsHtml,
+      `</table>`,
+      `<blockquote>Feeds: <b>${escapeHtml(status.source)}</b> (Crypto) · <b>${escapeHtml(status.tradFiSource)}</b> (Stocks/India/FX) · USD/INR ₹${status.usdInr.toFixed(2)}</blockquote>`,
+    ].join('');
 
-    const gif = renderMarketsGif(all, status);
-    return this.sendAnimationCard(
-      chatId,
-      gif,
-      'paperpulse-markets.gif',
-      caption,
-      this.cardKeyboard('Trade Now', 'markets', 'refresh_markets'),
-    );
+    const fallback = `<b>Live Markets</b> (${all.length} assets)\n` + preview.map((m) => `• <b>${escapeHtml(m.base)}</b> ${fmtPrice(m.price, m.decimals)} (${m.change24hPct >= 0 ? '+' : ''}${m.change24hPct.toFixed(2)}%)`).join('\n');
+    const png = renderMarketsPng(all, status);
+
+    return this.sendRich(chatId, richHtml, {
+      pngBuffer: png,
+      filename: 'paperpulse-markets.png',
+      fallbackText: fallback,
+      replyMarkup: this.cardKeyboard('Trade Now', 'markets', 'refresh_markets'),
+    });
   }
 
   async sendRanksCard(chatId, identity) {
     await this.market.refreshTickers();
     const board = this.trading.getLeaderboard(identity.id, 10);
-    const lines = board.leaders.length
-      ? board.leaders.slice(0, 8).map((r) => {
-          const s = r.totalPnlPct >= 0 ? '+' : '';
-          return `#${padRight(String(r.rank), 2)} ${padRight(r.name, 11)} ${padLeft(fmtUsd(r.totalEquity), 10)} ${padLeft(`${s}${r.totalPnlPct.toFixed(1)}%`, 7)}`;
+
+    let tableHtml = `<p><i>No traders ranked yet. Open PaperPulse to claim #1!</i></p>`;
+    if (board.leaders.length > 0) {
+      const rHtml = board.leaders
+        .slice(0, 10)
+        .map((r) => {
+          const up = r.totalPnlPct >= 0;
+          return `<tr><td><b>#${r.rank}</b></td><td>${escapeHtml(r.name)}</td><td>${fmtUsd(r.totalEquity)}</td><td>${up ? '+' : ''}${r.totalPnlPct.toFixed(2)}%</td><td>${r.winRate.toFixed(0)}%</td></tr>`;
         })
-      : ['No traders ranked yet.'];
+        .join('');
+      tableHtml = [
+        `<table bordered compact>`,
+        `<tr><th>#</th><th>Trader</th><th>Equity</th><th>ROI</th><th>Win</th></tr>`,
+        rHtml,
+        `</table>`,
+      ].join('');
+    }
 
-    const caption = [
-      `<b>PaperPulse Global Leaderboard</b>`,
-      `<blockquote><pre>${escapeHtml(lines.join('\n'))}</pre></blockquote>`,
-      `<i>Total Traders: ${board.totalTraders} · Ranked live by total equity</i>`,
-    ].join('\n');
+    const richHtml = [
+      `<h2>Global Leaderboard</h2>`,
+      `<figure><img src="tg://photo?id=card"></figure>`,
+      tableHtml,
+      `<p><i>Total traders: ${board.totalTraders} · Ranked live by portfolio equity.</i></p>`,
+    ].join('');
 
-    const gif = renderRanksGif(board);
-    return this.sendAnimationCard(
-      chatId,
-      gif,
-      'paperpulse-ranks.gif',
-      caption,
-      this.cardKeyboard('View Full Ranks', 'ranks', 'refresh_ranks'),
-    );
+    const fallback = `<b>PaperPulse Leaderboard</b>\n` + board.leaders.slice(0, 6).map((r) => `${r.rank}. <b>${escapeHtml(r.name)}</b> — ${fmtUsd(r.totalEquity)} (${r.totalPnlPct >= 0 ? '+' : ''}${r.totalPnlPct.toFixed(2)}%)`).join('\n');
+    const png = renderRanksPng(board);
+
+    return this.sendRich(chatId, richHtml, {
+      pngBuffer: png,
+      filename: 'paperpulse-ranks.png',
+      fallbackText: fallback,
+      replyMarkup: this.cardKeyboard('View Full Ranks', 'ranks', 'refresh_ranks'),
+    });
   }
 
   async sendPnlCard(chatId, identity) {
@@ -256,25 +335,25 @@ export class TelegramBot {
     const lastClosed = (p.history || []).find((t) => t.pnl !== null && t.pnl !== undefined);
     if (lastClosed) {
       const arrow = lastClosed.pnl >= 0 ? '▲' : '▼';
-      const detail = [
-        `Asset     ${padLeft(lastClosed.base, 12)}`,
-        `PnL       ${padLeft(fmtUsd(lastClosed.pnl, true), 12)}`,
-        `Exit      ${padLeft(fmtPrice(lastClosed.price, 2), 12)}`,
-        `Realized  ${padLeft(fmtUsd(p.realizedPnl, true), 12)}`,
-        `Win Rate  ${padLeft(`${p.winRate.toFixed(1)}%`, 12)}`,
-      ].join('\n');
-      const caption = [
-        `<b>Latest Closed Trade</b> · <b>${escapeHtml(p.user.name)}</b>`,
-        `<blockquote><b>${arrow} ${fmtUsd(lastClosed.pnl, true)}</b>\n<pre>${escapeHtml(detail)}</pre></blockquote>`,
-      ].join('\n');
-      const gif = renderTradeAlertGif(lastClosed, lastClosed.pnl >= 0 ? 'PROFIT SNAPSHOT' : 'LOSS SNAPSHOT');
-      return this.sendAnimationCard(
-        chatId,
-        gif,
-        'paperpulse-pnl.gif',
-        caption,
-        this.cardKeyboard('Open Trade History', 'portfolio', 'refresh_pnl'),
-      );
+      const richHtml = [
+        `<h2>Latest Closed Trade — ${escapeHtml(lastClosed.base)}</h2>`,
+        `<figure><img src="tg://photo?id=card"></figure>`,
+        `<table bordered compact>`,
+        `<tr><th>Metric</th><th>Value</th></tr>`,
+        `<tr><td>Trade PnL</td><td><b>${arrow} ${fmtUsd(lastClosed.pnl, true)}</b></td></tr>`,
+        `<tr><td>Exit Price</td><td><code>${fmtPrice(lastClosed.price, 2)}</code></td></tr>`,
+        `<tr><td>Realized Total</td><td>${fmtUsd(p.realizedPnl, true)}</td></tr>`,
+        `<tr><td>Win Rate</td><td>${p.winRate.toFixed(1)}% (${p.wins}W / ${p.losses}L)</td></tr>`,
+        `</table>`,
+      ].join('');
+      const png = renderTradeAlertPng(lastClosed, lastClosed.pnl >= 0 ? 'PROFIT SNAPSHOT' : 'LOSS SNAPSHOT');
+      const fallback = `<b>Latest Closed Trade</b> · <b>${escapeHtml(lastClosed.base)}</b>\nPnL: <b>${fmtUsd(lastClosed.pnl, true)}</b> · Realized: ${fmtUsd(p.realizedPnl, true)}`;
+      return this.sendRich(chatId, richHtml, {
+        pngBuffer: png,
+        filename: 'paperpulse-pnl.png',
+        fallbackText: fallback,
+        replyMarkup: this.cardKeyboard('Open History', 'portfolio', 'refresh_pnl'),
+      });
     }
     return this.sendPortfolioCard(chatId, identity, 'Live PnL Snapshot');
   }
@@ -285,7 +364,7 @@ export class TelegramBot {
       const chatId = cb.message?.chat?.id;
       const action = cb.data || '';
       const identity = this.identityFrom(cb.from);
-      await this.call('answerCallbackQuery', { callback_query_id: cb.id, text: 'Rendering HD card…' }).catch(() => {});
+      await this.call('answerCallbackQuery', { callback_query_id: cb.id, text: 'Updating…' }).catch(() => {});
       if (!chatId) return;
       if (action === 'refresh_portfolio') await this.sendPortfolioCard(chatId, identity);
       else if (action === 'refresh_markets') await this.sendMarketsCard(chatId);
@@ -306,19 +385,35 @@ export class TelegramBot {
       await this.market.refreshTickers();
       const p = this.trading.getPortfolio(identity);
       const sign = p.totalPnl >= 0 ? '+' : '';
-      const caption = [
-        `<b>PaperPulse</b> · Multi-Asset Paper Trading`,
-        `<blockquote>Trade <b>39 live assets</b> — Crypto, US Stocks, India (NSE), Gold, Oil &amp; FX — with <b>$10,000</b> virtual cash.</blockquote>`,
-        `<pre>${escapeHtml(`Equity    ${fmtUsd(p.totalEquity)} (${sign}${p.totalPnlPct.toFixed(2)}%)\nCash      ${fmtUsd(p.cash)}\nCommands  /portfolio /pnl /markets /ranks`)}</pre>`,
-      ].join('\n');
-      const gif = renderPortfolioGif(p, this.market.getStatus());
-      await this.sendAnimationCard(
-        chatId,
-        gif,
-        'paperpulse-welcome.gif',
-        caption,
-        this.cardKeyboard('Open Trading Terminal', '', 'refresh_portfolio'),
-      );
+      const richHtml = [
+        `<h2>PaperPulse — Multi-Asset Paper Trading</h2>`,
+        `<figure><img src="tg://photo?id=card"></figure>`,
+        `<p>Practice trading <b>39 live assets</b> across Crypto, US Stocks, India (NSE), Metals &amp; FX with <b>$10,000</b> virtual cash.</p>`,
+        `<table bordered compact>`,
+        `<tr><th>Account</th><th>Status</th></tr>`,
+        `<tr><td>Total Equity</td><td><b>${fmtUsd(p.totalEquity)} (${sign}${p.totalPnlPct.toFixed(2)}%)</b></td></tr>`,
+        `<tr><td>Available Cash</td><td>${fmtUsd(p.cash)}</td></tr>`,
+        `<tr><td>Markets</td><td>39 live instruments</td></tr>`,
+        `</table>`,
+        `<details><summary>Bot Commands</summary>`,
+        `<ul>`,
+        `<li><code>/portfolio</code> — Equity card &amp; holdings table</li>`,
+        `<li><code>/pnl</code> — Latest trade profit/loss report</li>`,
+        `<li><code>/markets</code> — Multi-asset live tickers</li>`,
+        `<li><code>/ranks</code> — Global trader leaderboard</li>`,
+        `<li><code>/guide</code> — Beginner trading guide</li>`,
+        `<li><code>/reset</code> — Reset balance to $10,000</li>`,
+        `</ul>`,
+        `</details>`,
+      ].join('');
+      const fallback = `<b>PaperPulse</b> · Equity: <b>${fmtUsd(p.totalEquity)}</b> (${sign}${p.totalPnlPct.toFixed(2)}%)\nCommands: /portfolio · /pnl · /markets · /ranks · /guide`;
+      const png = renderPortfolioPng(p, this.market.getStatus());
+      await this.sendRich(chatId, richHtml, {
+        pngBuffer: png,
+        filename: 'paperpulse-welcome.png',
+        fallbackText: fallback,
+        replyMarkup: this.cardKeyboard('Open Trading Terminal', '', 'refresh_portfolio'),
+      });
       return;
     }
 
@@ -328,25 +423,48 @@ export class TelegramBot {
     if (cmd === '/ranks' || cmd === '/leaderboard') return this.sendRanksCard(chatId, identity);
 
     if (cmd === '/guide' || cmd === '/help') {
-      const text = [
-        `<b>PaperPulse Quick Guide</b>`,
-        `<blockquote><b>1.</b> Start with <b>$10,000</b> virtual cash — zero real risk.\n<b>2.</b> Trade <b>Crypto (24/7)</b>, <b>US Stocks</b>, <b>India NSE</b> &amp; <b>Metals/FX</b>.\n<b>3.</b> Use <b>Market</b> (instant) or <b>Limit</b> (target price) orders.\n<b>4.</b> Set <b>TP / SL</b> to receive HD animated alerts when triggered.</blockquote>`,
-        `<blockquote expandable><b>Chat Commands</b>\n<code>/portfolio</code>  HD animated equity &amp; curve card\n<code>/pnl</code>        Profit/Loss snapshot card\n<code>/markets</code>    Multi-asset live tickers GIF\n<code>/ranks</code>      Animated leaderboard bars\n<code>/guide</code>      Open visual beginner guide\n<code>/reset</code>      Reset virtual cash to $10,000</blockquote>`,
-      ].join('\n');
-      await this.sendMessage(chatId, text, this.cardKeyboard('Open Full Visual Guide', 'guide'));
+      const richHtml = [
+        `<h2>PaperPulse Beginner Guide</h2>`,
+        `<p>Everything you need to start paper trading in under a minute — zero real money at risk.</p>`,
+        `<hr>`,
+        `<h3>How It Works</h3>`,
+        `<ol>`,
+        `<li>Start with <b>$10,000</b> virtual cash (reset anytime).</li>`,
+        `<li>Pick from <b>Crypto (24/7)</b>, <b>US Stocks</b>, <b>India NSE</b>, or <b>Metals &amp; FX</b>.</li>`,
+        `<li>Choose <b>Market</b> (instant fill) or <b>Limit</b> (auto-fill at your target price).</li>`,
+        `<li>Add <b>Take Profit</b> &amp; <b>Stop Loss</b> to get crisp instant alerts when hit.</li>`,
+        `</ol>`,
+        `<table bordered compact>`,
+        `<tr><th>Command</th><th>What It Shows</th></tr>`,
+        `<tr><td><code>/portfolio</code></td><td>HD PNG card + equity &amp; positions table</td></tr>`,
+        `<tr><td><code>/pnl</code></td><td>Latest closed trade PnL report</td></tr>`,
+        `<tr><td><code>/markets</code></td><td>Multi-asset prices &amp; sparklines</td></tr>`,
+        `<tr><td><code>/ranks</code></td><td>Global trader leaderboard</td></tr>`,
+        `<tr><td><code>/reset</code></td><td>Restore virtual cash to $10,000</td></tr>`,
+        `</table>`,
+      ].join('');
+      const fallback = `<b>PaperPulse Quick Guide</b>\nOpen the full visual guide in the Mini App.`;
+      await this.sendRich(chatId, richHtml, {
+        fallbackText: fallback,
+        replyMarkup: this.cardKeyboard('Open Full Visual Guide', 'guide'),
+      });
       return;
     }
 
     if (cmd === '/reset') {
       const p = this.trading.resetAccount(identity);
-      const gif = renderPortfolioGif(p, this.market.getStatus());
-      await this.sendAnimationCard(
-        chatId,
-        gif,
-        'paperpulse-reset.gif',
-        `<b>Account Reset</b>\n<blockquote>Restored to <b>${fmtUsd(p.startingBalance)}</b> virtual cash. Fresh start!</blockquote>`,
-        this.cardKeyboard('Start Trading', 'markets'),
-      );
+      const richHtml = [
+        `<h2>Account Reset Complete</h2>`,
+        `<figure><img src="tg://photo?id=card"></figure>`,
+        `<blockquote>Your virtual balance has been restored to <b>${fmtUsd(p.startingBalance)}</b>. Fresh start!</blockquote>`,
+      ].join('');
+      const png = renderPortfolioPng(p, this.market.getStatus());
+      await this.sendRich(chatId, richHtml, {
+        pngBuffer: png,
+        filename: 'paperpulse-reset.png',
+        fallbackText: `Account reset to <b>${fmtUsd(p.startingBalance)}</b> virtual cash.`,
+        replyMarkup: this.cardKeyboard('Start Trading', 'markets'),
+      });
       return;
     }
   }
@@ -369,12 +487,12 @@ export class TelegramBot {
 
       await this.call('setMyCommands', {
         commands: [
-          { command: 'start', description: 'Open PaperPulse & HD welcome card' },
-          { command: 'portfolio', description: 'HD animated portfolio & equity curve card' },
-          { command: 'pnl', description: 'HD animated profit/loss snapshot card' },
-          { command: 'markets', description: 'HD animated multi-asset markets card' },
-          { command: 'ranks', description: 'HD animated leaderboard card' },
-          { command: 'guide', description: 'Easy beginner guide to paper trading' },
+          { command: 'start', description: 'Open PaperPulse & rich welcome card' },
+          { command: 'portfolio', description: 'Rich portfolio report & HD PNG card' },
+          { command: 'pnl', description: 'Latest profit/loss report & card' },
+          { command: 'markets', description: 'Live multi-asset markets table & card' },
+          { command: 'ranks', description: 'Global leaderboard table & card' },
+          { command: 'guide', description: 'Beginner guide to paper trading' },
           { command: 'reset', description: 'Reset virtual balance to $10,000' },
         ],
       }).catch(() => {});

@@ -6,11 +6,11 @@ import { CONFIG } from './config.js';
 import { resolveCaller } from './auth.js';
 import { TradeError } from './trading.js';
 import {
-  renderPortfolioGif,
-  renderMarketsGif,
-  renderRanksGif,
-  renderTradeAlertGif,
-} from './gif_renderer.js';
+  renderPortfolioPng,
+  renderMarketsPng,
+  renderRanksPng,
+  renderTradeAlertPng,
+} from './card_renderer.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(__dirname, '../public');
@@ -40,9 +40,9 @@ function sendJson(res, status, payload) {
   res.end(body);
 }
 
-function sendGif(res, buf, filename) {
+function sendPng(res, buf, filename) {
   res.writeHead(200, {
-    'content-type': 'image/gif',
+    'content-type': 'image/png',
     'content-length': buf.length,
     'content-disposition': `inline; filename="${filename}"`,
     'cache-control': 'no-store',
@@ -162,10 +162,10 @@ export function createAppServer({ market, trading, bot = null, botToken = CONFIG
         return;
       }
 
-      if (pathname === '/api/card/markets.gif' && req.method === 'GET') {
+      if (pathname === '/api/card/markets.png' && req.method === 'GET') {
         await market.refreshTickers();
-        const buf = renderMarketsGif(market.getMarkets(), market.getStatus());
-        sendGif(res, buf, 'paperpulse-markets.gif');
+        const buf = renderMarketsPng(market.getMarkets(), market.getStatus());
+        sendPng(res, buf, 'paperpulse-markets.png');
         return;
       }
 
@@ -176,28 +176,28 @@ export function createAppServer({ market, trading, bot = null, botToken = CONFIG
           return;
         }
 
-        if (pathname === '/api/card/portfolio.gif' && req.method === 'GET') {
+        if (pathname === '/api/card/portfolio.png' && req.method === 'GET') {
           await market.refreshTickers();
-          const buf = renderPortfolioGif(trading.getPortfolio(caller), market.getStatus());
-          sendGif(res, buf, 'paperpulse-portfolio.gif');
+          const buf = renderPortfolioPng(trading.getPortfolio(caller), market.getStatus());
+          sendPng(res, buf, 'paperpulse-portfolio.png');
           return;
         }
 
-        if (pathname === '/api/card/ranks.gif' && req.method === 'GET') {
+        if (pathname === '/api/card/ranks.png' && req.method === 'GET') {
           await market.refreshTickers();
-          const buf = renderRanksGif(trading.getLeaderboard(caller.id, 10));
-          sendGif(res, buf, 'paperpulse-ranks.gif');
+          const buf = renderRanksPng(trading.getLeaderboard(caller.id, 10));
+          sendPng(res, buf, 'paperpulse-ranks.png');
           return;
         }
 
-        if (pathname === '/api/card/pnl.gif' && req.method === 'GET') {
+        if (pathname === '/api/card/pnl.png' && req.method === 'GET') {
           await market.refreshTickers();
           const pf = trading.getPortfolio(caller);
           const lastClosed = (pf.history || []).find((t) => t.pnl !== null && t.pnl !== undefined);
           const buf = lastClosed
-            ? renderTradeAlertGif(lastClosed, lastClosed.pnl >= 0 ? 'PROFIT SNAPSHOT' : 'LOSS SNAPSHOT')
-            : renderPortfolioGif(pf, market.getStatus());
-          sendGif(res, buf, 'paperpulse-pnl.gif');
+            ? renderTradeAlertPng(lastClosed, lastClosed.pnl >= 0 ? 'PROFIT SNAPSHOT' : 'LOSS SNAPSHOT')
+            : renderPortfolioPng(pf, market.getStatus());
+          sendPng(res, buf, 'paperpulse-pnl.png');
           return;
         }
 

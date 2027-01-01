@@ -505,13 +505,13 @@
           </div>
 
           <div class="guide-card">
-            <h3>6. Animated Telegram Chat Cards</h3>
-            <p class="guide-note" style="margin-bottom:8px;">Use these commands in your bot chat anytime to get live auto-playing animated GIF cards:</p>
+            <h3>6. Rich Telegram Reports &amp; PNG Cards</h3>
+            <p class="guide-note" style="margin-bottom:8px;">Use these commands in your bot chat for instant structured reports with native tables and crisp HD PNG cards:</p>
             <div class="cmd-list">
-              <div class="cmd-row"><code class="mono">/portfolio</code><span>Live animated equity curve &amp; stats card</span></div>
-              <div class="cmd-row"><code class="mono">/pnl</code><span>Animated profit / loss snapshot card</span></div>
-              <div class="cmd-row"><code class="mono">/markets</code><span>Live multi-asset ticker &amp; sparklines GIF</span></div>
-              <div class="cmd-row"><code class="mono">/ranks</code><span>Animated top-5 leaderboard bars</span></div>
+              <div class="cmd-row"><code class="mono">/portfolio</code><span>HD PNG equity card &amp; positions table</span></div>
+              <div class="cmd-row"><code class="mono">/pnl</code><span>Latest closed trade profit / loss card</span></div>
+              <div class="cmd-row"><code class="mono">/markets</code><span>Live multi-asset table &amp; sparklines PNG</span></div>
+              <div class="cmd-row"><code class="mono">/ranks</code><span>Global leaderboard table &amp; PNG card</span></div>
               <div class="cmd-row"><code class="mono">/reset</code><span>Reset virtual balance to $10,000</span></div>
             </div>
             <button type="button" class="submit-btn buy" id="guideStartTradeBtn" style="margin-top:12px;">Start Paper Trading</button>
@@ -602,18 +602,14 @@
     <div id="shareModal" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-label="Share PnL Card">
       <div class="modal-box share-modal-box">
         <div class="item-head">
-          <h3>Animated &amp; PNG Card</h3>
+          <h3>Portfolio Card (HD PNG)</h3>
           <button id="shareCloseBtn" type="button" class="icon-close" aria-label="Close">&times;</button>
         </div>
-        <div class="side-toggle">
-          <button id="shareModeGifBtn" type="button" class="type-btn active" style="border:none;">Animated GIF</button>
-          <button id="shareModePngBtn" type="button" class="type-btn" style="border:none;">Static PNG</button>
-        </div>
-        <img id="shareGifPreview" class="share-canvas" alt="Animated portfolio card preview" />
+        <img id="sharePngPreview" class="share-canvas" alt="Portfolio card preview" />
         <canvas id="shareCanvas" class="share-canvas hidden"></canvas>
         <div class="modal-actions">
           <button id="shareSendChatBtn" type="button" class="ghost-btn">Send to Chat</button>
-          <button id="shareDownloadBtn" type="button" class="submit-btn buy compact-btn">Download</button>
+          <button id="shareDownloadBtn" type="button" class="submit-btn buy compact-btn">Download PNG</button>
         </div>
       </div>
     </div>
